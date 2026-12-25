@@ -91,6 +91,7 @@ async function call(path, data = {}) {
 }
 async function login() {
   const { client } = await call("/config");
+  if (!client) throw Error("GitHub 앱 등록을 기다리고 있습니다. 등록 완료 후 다시 로그인하세요.");
   const verifier = (session.verifier = uid() + uid());
   const state = (session.state = uid());
   const hash = await crypto.subtle.digest(

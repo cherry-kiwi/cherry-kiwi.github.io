@@ -104,7 +104,7 @@ try {
         contentType: "text/html",
         body: fs
           .readFileSync(file, "utf8")
-          .replace('data-api=""', 'data-api="/mock"'),
+          .replace(/data-api="[^"]*"/, 'data-api="/mock"'),
       });
     return r.fulfill({ path: file });
   });

@@ -9,5 +9,4 @@ REPO = "cherry-kiwi/cherry-kiwi.github.io"
 [[d1_databases]]
 binding = "DB"
 database_name = "taste-login"
-database_id = "REPLACE_WITH_DATABASE_ID"
-
+database_id = "321ba788-7282-4f55-bd48-b105ff8680db"

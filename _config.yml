@@ -80,5 +80,5 @@ smiley:
   enabled: false
   dir: img/smileys
 
-worker: ''
+worker: 'https://taste-archive.cherry-kiwi-archive.workers.dev'
 exclude: [node_modules, vendor, Templates, Gemfile, Gemfile.lock, package.json, package-lock.json, webpack.config.js, ADMIN_GUIDE.md, AUTH_SETUP.md, BACKUP_GUIDE.md, EDITOR_GUIDE.md, IMAGE_GUIDE.md, DECISIONS.md, TESTS.md]
