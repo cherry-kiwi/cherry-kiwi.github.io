@@ -10,3 +10,11 @@ Jekyll::Hooks.register :site, :after_init do |site|
   site.config['author'] = prefs['nick']
   site.config['description'] = prefs['intro']
 end
+
+# Keep Jekyll's existing permalink timezone while displaying Korean calendar dates.
+module ArchiveTime
+  def archive_kst(value, format)
+    value.to_time.getlocal('+09:00').strftime(format)
+  end
+end
+Liquid::Template.register_filter(ArchiveTime)

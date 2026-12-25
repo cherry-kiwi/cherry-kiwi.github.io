@@ -1,7 +1,7 @@
 ---
 layout: archive-shell
 ---
-<article><a href="/archive/">← 기록 목록</a><p>{{page.categories|join:' · '|escape}}　 /　{{page.date|date:'%Y.%m.%d'}}</p><h1>{{page.title|escape}}</h1><div id="info"></div>
+<article><a href="/archive/">← 기록 목록</a><p>{{page.categories|join:' · '|escape}}　 /　{{page.date|archive_kst:'%Y.%m.%d'}}</p><h1>{{page.title|escape}}</h1><div id="info"></div>
 {% if page.spoiler %}<details><summary>스포일러 포함 · 본문 펼치기</summary>{% endif %}
 <div class="prose"><!--BEGIN-BODY-->{{content}}<!--END-BODY--></div>
 {% if page.spoiler %}</details>{% endif %}

@@ -129,7 +129,7 @@ write(
           "</link><guid>" +
           escape(url + p.url) +
           "</guid><pubDate>" +
-          new Date(p.date).toUTCString() +
+          new Date(Date.parse(p.meta.date || p.date) + 9 * 3600000).toUTCString().replace("GMT", "+0900") +
           "</pubDate><description>" +
           escape(p.meta.line || p.meta.title) +
           "</description></item>",
