@@ -1,0 +1,140 @@
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+import { build } from "esbuild";
+import sanitize from "sanitize-html";
+import { parse } from "./shared.js";
+import { marked } from "marked";
+const read = (p) => fs.readFileSync(p, "utf8"),
+  write = fs.writeFileSync;
+await build({
+  entryPoints: [import.meta.dirname + "/client.js"],
+  bundle: true,
+  minify: true,
+  outfile: "assets/archive.js",
+  legalComments: "external",
+});
+if (process.platform === "win32") {
+  execFileSync("cmd.exe", ["/d", "/c", "bundle exec jekyll build"], {
+    stdio: "inherit",
+    windowsHide: true,
+  });
+} else
+  execFileSync("bundle", ["exec", "jekyll", "build"], { stdio: "inherit" });
+const catalog = JSON.parse(read("_site/catalog.json"));
+catalog.head =
+  process.env.GITHUB_SHA ||
+  execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+catalog.images = fs
+  .readdirSync("assets/images", { recursive: true })
+  .filter((x) => /\.(png|jpe?g|gif|webp)$/i.test(x))
+  .map((x) => "/assets/images/" + x.replaceAll("\\", "/"));
+const color = /^(#[a-f0-9]{3,8}|rgb\([\d, ]+\)|[a-z]+)$/i;
+const clean = (html) =>
+  sanitize(html, {
+    allowedTags: [
+      ...sanitize.defaults.allowedTags,
+      "img",
+      "details",
+      "summary",
+      "mark",
+      "s",
+      "font",
+      "input",
+      "iframe",
+    ],
+    allowedAttributes: {
+      "*": ["class", "align", "style", "id", "title"],
+      a: ["href"],
+      img: ["src", "alt", "width", "height", "loading"],
+      font: ["size", "color"],
+      input: ["checked", "disabled", "type"],
+      iframe: ["src", "allowfullscreen"],
+      td: ["colspan", "rowspan"],
+    },
+    allowedIframeHostnames: ["www.youtube-nocookie.com"],
+    allowedStyles: {
+      "*": {
+        color: [color],
+        "background-color": [color],
+        "text-align": [/^(left|center|right)$/],
+        width: [/^\d{1,4}(px|%)$/],
+        "font-size": [/^[\d.]+(px|em|rem|pt)$/],
+      },
+    },
+    allowedSchemes: ["http", "https", "mailto"],
+    transformTags: {
+      input: (_, a) => ({
+        tagName: "input",
+        attribs: {
+          type: "checkbox",
+          disabled: "disabled",
+          ...("checked" in a ? { checked: "checked" } : {}),
+        },
+      }),
+    },
+  });
+for (const p of catalog.posts) {
+  const { meta, body } = parse(read(p.path));
+  const file =
+    "_site" +
+    decodeURIComponent(p.url) +
+    (p.url.endsWith("/") ? "index.html" : "");
+  const raw = read(file);
+  if (!raw.includes("<!--BEGIN-BODY-->") || !raw.includes("<!--END-BODY-->"))
+    throw Error("Missing post boundaries " + file);
+  const page = raw.replace(
+    /<!--BEGIN-BODY-->([\s\S]*?)<!--END-BODY-->/,
+    (_, html) =>
+      '<main class="text">' +
+      clean(meta.archive_edit ? marked.parse(body) : html) +
+      "</main>",
+  );
+  write(file, page);
+  const first = page
+    .split('class="text">')[1]
+    ?.match(/<img[^>]+src="([^"]+)"/)?.[1];
+  const cover = meta.cover || first || "";
+  const small = cover.replace(/\.[^.]+$/, "-thumb.webp");
+  Object.assign(p, {
+    meta,
+    body,
+    thumb: catalog.images.includes(small) ? small : cover,
+    category: [meta.categories].flat()[0] || "기타",
+  });
+}
+write("_site/catalog.json", JSON.stringify(catalog));
+const escape = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+const s = catalog.settings,
+  url = "https://cherry-kiwi.github.io";
+write(
+  "_site/feed.xml",
+  '<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>' +
+    escape(s.name) +
+    " | Taste Archive</title><link>" +
+    url +
+    "/</link><description>" +
+    escape(s.nick + " · " + s.intro) +
+    "</description>" +
+    catalog.posts
+      .map(
+        (p) =>
+          "<item><title>" +
+          escape(p.meta.title) +
+          "</title><link>" +
+          escape(url + p.url) +
+          "</link><guid>" +
+          escape(url + p.url) +
+          "</guid><pubDate>" +
+          new Date(p.date).toUTCString() +
+          "</pubDate><description>" +
+          escape(p.meta.line || p.meta.title) +
+          "</description></item>",
+      )
+      .join("") +
+    "</channel></rss>",
+);
+console.log(catalog.posts.length, "posts", catalog.images.length, "images");

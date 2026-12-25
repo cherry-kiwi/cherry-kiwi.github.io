@@ -1,0 +1,325 @@
+import YAML from "yaml";
+import {
+  fields,
+  flags,
+  prefs,
+  mediaKeys,
+  types,
+  postPath,
+  imagePath,
+  split,
+} from "./shared.js";
+const fail = (message, status = 400) => {
+  throw Object.assign(Error(message), { status });
+};
+const check = (ok, message = "입력값을 확인하세요") => ok || fail(message);
+const encode = (value) => {
+  let s = "",
+    b = new TextEncoder().encode(value);
+  for (let i = 0; i < b.length; i += 8192)
+    s += String.fromCharCode(...b.subarray(i, i + 8192));
+  return btoa(s);
+};
+const kst = () => new Date(Date.now() + 32400000).toISOString().slice(0, 10);
+const uuid = /^[a-f0-9-]{36}$/;
+function safeText(x) {
+  check(typeof x === "string" && x.length <= 4096 && !/[{}\0]/.test(x));
+  return x;
+}
+function asset(x) {
+  check(!x || /^\/assets\/[^<>"'\\\r\n]+$/.test(x));
+  return x || "";
+}
+export function changes(c, d) {
+  if (c.head !== d.head)
+    fail("버전 충돌 · 배포가 끝난 후 새로고침하세요. 초안은 보존됩니다.", 409);
+  const additions = [],
+    deletions = [],
+    add = (path, text) => additions.push({ path, contents: encode(text) });
+  const before = c.posts.find((x) => x.path === d.path);
+  if (d.action === "classify") {
+    const dest = safeText(d.dest.trim()),
+      old = safeText(d.old);
+    check(
+      dest && !dest.includes(",") && ["tags", "categories"].includes(d.key),
+    );
+    const tags = d.key === "tags",
+      settings = { ...c.settings };
+    let count = 0;
+    for (const p of c.posts) {
+      const list = tags ? split(p.meta.tags) : [p.category];
+      if (!list.includes(old) || (d.paths && !d.paths.includes(p.path)))
+        continue;
+      check(postPath.test(p.path));
+      const meta = {
+        ...p.meta,
+        permalink: p.url,
+        updated: new Date().toISOString(),
+        [d.key]: split(list.map((x) => (x === old ? dest : x))),
+      };
+      add(
+        p.path,
+        "---\n" + YAML.stringify(meta, { lineWidth: 0 }) + "---\n" + p.body,
+      );
+      count++;
+    }
+    check(count > 0, "이동할 글을 선택하세요");
+    settings[d.key] = split([
+      ...split(settings[d.key]).map((x) => (!d.paths && x === old ? dest : x)),
+      dest,
+    ]).join(",");
+    add("_data/archive.json", JSON.stringify(settings, null, 2));
+  } else if (d.action === "removeImage") {
+    check(imagePath.test(d.path) && c.images.includes("/" + d.path));
+    check(
+      !JSON.stringify([c.posts, c.settings]).includes(
+        d.path
+          .split("/")
+          .pop()
+          .split(".")[0]
+          .replace(/-(thumb|original)$/, ""),
+      ),
+      "참조 중인 이미지입니다",
+    );
+    deletions.push({ path: d.path });
+    const thumb = d.path.replace(/\.[^.]+$/, "-thumb.webp");
+    if (c.images.includes("/" + thumb)) deletions.push({ path: thumb });
+  } else if (d.action === "delete") {
+    check(before && postPath.test(d.path));
+    deletions.push({ path: d.path });
+  } else if (d.action === "settings") {
+    const s = {};
+    for (let k of Object.keys(prefs)) {
+      const v = safeText(String(d.settings[k] ?? ""));
+      s[k] = mediaKeys.includes(k) ? asset(v) : v;
+    }
+    check(s.name && s.nick && /^#[a-f0-9]{6}$/i.test(s.accent));
+    for (const [k, n] of [
+      ["columns", 5],
+      ["size", 32],
+      ["limit", 100],
+    ])
+      check(Number.isInteger(+s[k]) && +s[k] > 0 && +s[k] <= n);
+    add("_data/archive.json", JSON.stringify(s, null, 2));
+  } else {
+    check(
+      d.action === "save" &&
+        uuid.test(d.id) &&
+        (!d.path || before || d.restore),
+    );
+    const path = d.path || "_posts/" + kst() + "-" + d.id + ".md";
+    check(postPath.test(path) && (!d.restore || !before));
+    const m = {
+      ...before?.meta,
+      layout: "post",
+      archive_edit: !!before?.meta.archive_edit || before?.body !== d.body,
+      id_archive: d.id,
+      updated: new Date().toISOString(),
+    };
+    for (const k of Object.keys(fields)) m[k] = safeText(d[k] || "");
+    for (const k of Object.keys(flags)) m[k] = !!d[k];
+    m.type = safeText(d.type);
+    check(types.includes(m.type));
+    m.title = safeText((d.title || m.work).trim());
+    check(m.title, "제목이나 작품명을 입력하세요");
+    m.categories = [safeText(d.category || m.type)];
+    m.tags = split(safeText(d.tags || ""));
+    m.rating = Number(d.rating || 0);
+    check(Number.isInteger(m.rating * 2) && m.rating >= 0 && m.rating <= 5);
+    m.cover = asset(d.cover);
+    m.date = m.date || d.date || kst();
+    if (/^\d{4}-\d\d-\d\d$/.test(m.date)) m.date += " 00:00:00 +0900";
+    check(
+      /^\d{4}-\d\d-\d\d/.test(m.date) &&
+        Number.isFinite(Date.parse(m.date)) &&
+        m.date.slice(0, 10) <= kst(),
+      "발행일을 확인하세요",
+    );
+    m.permalink = before?.url || (d.restore ? d.url : "/record/" + d.id + "/");
+    if (d.restore)
+      check(
+        /^\/(?:record\/[a-f0-9-]{36}\/|(?:[\w% -]+\/)+\d{4}\/\d\d\/\d\d\/[\w% ,.()-]+\.html)$/.test(
+          m.permalink,
+        ),
+      );
+    check(
+      /^\/(?!\/)([^\\?#<>"{}:\x00-\x1f]+\.html|record\/[a-f0-9-]{36}\/)$/.test(
+        m.permalink,
+      ) &&
+        !decodeURIComponent(m.permalink).includes("..") &&
+        !c.posts.some((p) => p.url === m.permalink && p.path !== path),
+    );
+    check(
+      typeof d.body === "string" &&
+        d.body.length <= 500000 &&
+        !d.body.includes("<!--END-BODY-->"),
+    );
+    add(path, "---\n" + YAML.stringify(m, { lineWidth: 0 }) + "---\n" + d.body);
+  }
+  for (const [path, contents] of Object.entries(d.files || {})) {
+    check(
+      imagePath.test(path) &&
+        !c.images.includes("/" + path) &&
+        typeof contents === "string",
+    );
+    const b = atob(contents.slice(0, 16));
+    const match = b.startsWith("\x89PNG\r\n\x1a\n")
+      ? "png"
+      : b.startsWith("\xff\xd8\xff")
+        ? "jpg"
+        : /^GIF8[79]a/.test(b)
+          ? "gif"
+          : /^RIFF....WEBP/s.test(b)
+            ? "webp"
+            : null;
+    check(match && path.endsWith("." + match), "이미지 형식 오류");
+    additions.push({ path, contents });
+  }
+  return { additions, deletions };
+}
+async function handle(request, e) {
+  const url = new URL(request.url),
+    route = url.pathname;
+  const origin = request.headers.get("Origin");
+  if (origin !== e.SITE) fail("허용되지 않은 출처", 403);
+  if (request.method === "OPTIONS") return {};
+  check(
+    request.method === "POST" &&
+      request.headers.get("Content-Type") === "application/json",
+  );
+  if (+request.headers.get("Content-Length") > 24000000)
+    fail("한 번에 약 16MB까지 발행할 수 있습니다");
+  const d = await request.json();
+  if (route === "/config") return { client: e.CLIENT_ID };
+  const db = (sql, ...params) => e.DB.prepare(sql).bind(...params);
+  let id = request.headers
+      .get("Authorization")
+      ?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1],
+    token;
+  if (route === "/exchange") {
+    check(d.code && d.verifier);
+    const r = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        client_id: e.CLIENT_ID,
+        client_secret: e.CLIENT_SECRET,
+        code: d.code,
+        code_verifier: d.verifier,
+        redirect_uri: e.SITE + "/admin/",
+      }),
+    });
+    token = (await r.json()).access_token;
+  } else if (id) {
+    if (route === "/logout") {
+      await db("DELETE FROM sessions WHERE id=?", id).run();
+      return {};
+    }
+    token = (
+      await db(
+        "SELECT token FROM sessions WHERE id=? AND expires>?",
+        id,
+        Date.now(),
+      ).first()
+    )?.token;
+  }
+  if (!token) fail("세션이 만료되었습니다. 다시 로그인하세요.", 401);
+  const gh = async (path, body) => {
+    const res = await fetch("https://api.github.com/" + path, {
+      headers: {
+        Authorization: "Bearer " + token,
+        Accept: "application/vnd.github+json",
+        "User-Agent": "taste-archive",
+        "Content-Type": "application/json",
+      },
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    });
+    if (!res.ok)
+      fail(
+        "GitHub 권한 또는 요청 한도를 확인하세요 (" + res.status + ")",
+        res.status,
+      );
+    return res.json();
+  };
+  if (String((await gh("user")).id) !== e.OWNER_ID)
+    fail("등록된 운영자가 아닙니다", 403);
+  const repo = "repos/" + e.REPO + "/";
+  if (route === "/exchange") {
+    if (!(await gh(repo)).permissions?.push)
+      fail("저장소 쓰기 권한이 없습니다", 403);
+    id = crypto.randomUUID();
+    await db("DELETE FROM sessions WHERE expires<=?", Date.now()).run();
+    await db(
+      "INSERT INTO sessions VALUES(?,?,?)",
+      id,
+      token,
+      Date.now() + 6 * 3600000,
+    ).run();
+    return { id };
+  }
+  if (route === "/session") return { ok: true };
+  if (route === "/status") {
+    const sha = /^[0-9a-f]{40}$/.test(d.sha) ? "&head_sha=" + d.sha : "";
+    const run = (
+      await gh(
+        repo + "actions/workflows/pages.yml/runs?per_page=1&branch=main" + sha,
+      )
+    ).workflow_runs[0];
+    return {
+      state: run?.conclusion || run?.status || "unknown",
+      link: run?.html_url,
+    };
+  }
+  check(route === "/commit");
+  const ref = await gh(repo + "git/ref/heads/main");
+  if (d.head !== ref.object.sha)
+    fail("다른 변경이 있습니다. 최신 배포 후 다시 열어 주세요.", 409);
+  const catalog = await (
+    await fetch(e.SITE + "/catalog.json?v=" + d.head, { cache: "no-store" })
+  ).json();
+  const fileChanges = changes(catalog, d);
+  const result = await gh("graphql", {
+    query:
+      "mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}",
+    variables: {
+      input: {
+        branch: { repositoryNameWithOwner: e.REPO, branchName: "main" },
+        message: { headline: "Taste Archive · " + d.action },
+        expectedHeadOid: d.head,
+        fileChanges,
+      },
+    },
+  });
+  const sha = result.data?.createCommitOnBranch?.commit?.oid;
+  if (!sha)
+    fail(
+      "저장 거절 · 변경 충돌, 브랜치 권한 또는 첨부 크기를 확인하세요.",
+      409,
+    );
+  return { sha };
+}
+export default {
+  async fetch(req, env) {
+    const headers = {
+      "Access-Control-Allow-Origin": env.SITE,
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Cache-Control": "no-store",
+    };
+    try {
+      return Response.json(await handle(req, env), { headers });
+    } catch (err) {
+      return Response.json(
+        {
+          error: err.status
+            ? err.message
+            : "연결 실패 · 저장소와 인증 설정을 확인하세요",
+        },
+        { status: err.status || 500, headers },
+      );
+    }
+  },
+};

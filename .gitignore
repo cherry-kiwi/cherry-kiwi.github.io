@@ -4,3 +4,13 @@
 _site
 Gemfile.lock
 node_modules
+
+_baseline/
+.wrangler/
+.dev.vars
+_studio/_ref.html
+_lab/
+_studio/*.png
+_studio/_log
+assets/archive.js*
+_studio/.env*

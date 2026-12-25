@@ -1,0 +1,13 @@
+name = "taste-archive"
+main = "worker.js"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+[vars]
+OWNER_ID = '86244674'
+SITE = "https://cherry-kiwi.github.io"
+REPO = "cherry-kiwi/cherry-kiwi.github.io"
+[[d1_databases]]
+binding = "DB"
+database_name = "taste-login"
+database_id = "REPLACE_WITH_DATABASE_ID"
+

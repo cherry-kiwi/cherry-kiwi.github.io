@@ -1,58 +1,8 @@
 ---
-layout: default
+layout: archive-shell
 ---
-{%- include header.html -%}
-<main class="post__wrapper">
-  {%- include header_nav.html -%}
-  <div class="post__top_navs clearfix">
-    <nav class="post__archive_path">
-      {%- assign blog_page_path = site.theme_setting.blog_page | default: "index.md" %}
-      {%- assign blog_page = site.pages | where: "path", blog_page_path | first -%}
-      <a href="{{ blog_page.url | relative_url }}" id="archiveBtn">
-        <div class="post__archive_icon">
-          <svg width="40" height="40">
-            <circle class="circle-progress" r="18" cy="20" cx="20"  stroke-linejoin="round" stroke-linecap="round" />
-          </svg>
-          <span class="post__archive_icon"></span>
-        </div>
-        {{ site.theme_setting.lang.blog_title | default: site.title }}
-      </a>
-    </nav>
-  </div>
-  <article class="post">
-    <header class="post__header">
-      <h1 class="post__title">{{ page.title | escape }}</h1>
-      <div class="post__meta">
-        <time>{{ page.date | date: "%Y-%m-%d %H:%M" }}</time>
-      </div>
-    </header>
-    
-    <div class="post__content content">
-      {{ content | toc | img_prefix }}
-    </div>
-
-    {% if page.tags %}
-      <div class="post__tags">
-        <span class="post__tags_label">Tags</span>
-
-        {% for tag in page.tags %}
-          <a
-            class="post__tag"
-            href="{{ '/tags/#' | append: tag | slugify | relative_url }}"
-          >
-            #{{ tag }}
-          </a>
-        {% endfor %}
-      </div>
-    {% endif %}
-  </article>
-  {%- if site.comment.enabled -%}
-  {% include comments.html -%}
-  {%- else -%}
-  {% include contact.html -%}
-  {%- endif -%}
-</main>
-{%- if site.theme_setting.code or page.code -%}
-  <script>hljs.initHighlightingOnLoad();</script>
-{%- endif -%}
-{%- include footer.html -%}
+<article><a href="/archive/">← 기록 목록</a><p>{{page.categories|join:' · '|escape}}　 /　{{page.date|date:'%Y.%m.%d'}}</p><h1>{{page.title|escape}}</h1><div id="info"></div>
+{% if page.spoiler %}<details><summary>스포일러 포함 · 본문 펼치기</summary>{% endif %}
+<div class="prose"><!--BEGIN-BODY-->{{content}}<!--END-BODY--></div>
+{% if page.spoiler %}</details>{% endif %}
+<div id="related"></div></article>

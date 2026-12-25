@@ -4,11 +4,11 @@ baseurl: ""
 plugins:
   - jekyll-feed
 # theme: jekyll-theme-persephone
-title: 게임 분석 일지
-description: Game Analysis · Game Design
+title: 취향보관함
+description: 보고, 듣고, 읽고, 플레이한 것들. 좋아하는 마음을 잊어버리기 전에 기록합니다.
 email: hmongsangga@gmail.com
 
-author: 안나원 #  Default is your site title.
+author: Cherry Kiwi #  Default is your site title.
 
 # Your social accounts.
 social:
@@ -79,3 +79,6 @@ comment:
 smiley:
   enabled: false
   dir: img/smileys
+
+worker: ''
+exclude: [node_modules, vendor, Templates, Gemfile, Gemfile.lock, package.json, package-lock.json, webpack.config.js, ADMIN_GUIDE.md, AUTH_SETUP.md, BACKUP_GUIDE.md, EDITOR_GUIDE.md, IMAGE_GUIDE.md, DECISIONS.md, TESTS.md]

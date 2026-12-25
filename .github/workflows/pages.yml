@@ -28,8 +28,12 @@ jobs:
           ruby-version: '3.2'
           bundler-cache: true
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix _studio --ignore-scripts
       - name: Build site
-        run: bundle exec jekyll build
+        run: node _studio/build.js
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

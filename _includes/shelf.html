@@ -1,0 +1,6 @@
+{% assign s = site.data.archive %}
+{% if page.layout == 'home' %}<div class="hero"><img src="{{s.banner|default:'/assets/room.png'|escape}}" alt="달빛 아래 고양이와 만화책을 읽는 밤"><span>✦　{{s.nick|upcase|escape}}'S ROOM　 /　01</span></div>{% endif %}
+<div class="shelves"><section><div class="profile"><b>PROFILE　✦</b><img id="avatar" src="{{s.avatar|default:'/assets/room.png'|escape}}" alt=""><h3>{{s.nick|escape}}</h3><p>{{s.intro|escape|newline_to_br}}</p><small>{{s.status|escape}}</small></div><div id="cats"></div></section>
+<div class="wide"><div id="notice"></div><div class="row"><h2 id="heading">최근 기록</h2><input id="search" type="search" placeholder="제목, 작품, 태그 검색" aria-label="기록 검색"></div>
+<div id="filters" class="row"></div><div id="cards"></div><div id="pages"></div></div></div>
+

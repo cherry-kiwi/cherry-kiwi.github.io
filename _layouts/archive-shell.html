@@ -1,0 +1,15 @@
+{% assign s = site.data.archive %}
+<!doctype html><html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: blob: data:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' {{ site.worker }}; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+{% capture label %}{% unless page.layout == 'home' %}{{page.title}} · {% endunless %}{{s.name}} | Taste Archive{% endcapture %}
+<title>{{label|escape}}</title><meta property="og:title" content="{{label|escape}}">
+<meta name="description" content="{{page.line|default:s.intro|escape}}"><meta property="og:description" content="{{page.line|default:s.intro|escape}}">
+<meta property="og:image" content="{{page.cover|default:s.banner|default:'/assets/room.png'|absolute_url|escape}}"><meta property="og:url" content="{{page.url|absolute_url|escape}}">
+<link rel="canonical" href="{{page.url|absolute_url|escape}}"><link rel="icon" href="{{s.icon|default:'/assets/drawer.svg'|escape}}"><link rel="alternate" type="application/rss+xml" href="/feed.xml" title="{{s.name|escape}}">
+<link rel="stylesheet" href="/assets/archive.css"><script defer src="/assets/archive.js"></script></head>
+<body data-api="{{site.worker}}" data-path="{{page.path|escape}}" data-layout="{{page.layout}}">
+<aside><a href="/"><img width="34" src="/assets/drawer.svg" alt=""><strong>{{s.name|escape}}</strong></a><div id="quick"></div><a href="#top" aria-label="맨 위로">↑</a></aside>
+<div id="top"><header><a class="brand" href="/"><img src="/assets/drawer.svg" width="46" alt="">{{s.name|escape}}<i>Taste Archive</i></a><nav><a href="/">홈</a><a href="/archive/">기록 목록</a><a href="/tags/">태그</a><a href="/about/">소개</a><a id="login" href="/admin/">로그인 ↗</a></nav></header>
+<main>{{content}}</main><footer>© {{s.nick|escape}}　✦　{{s.name|escape}}　 /　Taste Archive　 ·　<a href="/feed.xml">RSS</a></footer></div></body></html>

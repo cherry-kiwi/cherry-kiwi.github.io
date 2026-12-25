@@ -1,8 +1,10 @@
 ---
 layout: page
-title: About
+title: 소개
 permalink: /about/
 ---
-안녕하세요.
+# {{site.data.archive.nick|escape}}
 
-게임을 플레이하고 분석 및 기록하는 공간입니다.
+{{site.data.archive.intro|escape|newline_to_br}}
+
+{{site.data.archive.bio|escape|newline_to_br}}
