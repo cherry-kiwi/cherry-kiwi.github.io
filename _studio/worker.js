@@ -202,17 +202,34 @@ async function handle(request, e) {
       method: "POST",
       headers: {
         Accept: "application/json",
-        "Content-Type": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "taste-archive",
       },
-      body: JSON.stringify({
+      body: new URLSearchParams({
         client_id: e.CLIENT_ID,
         client_secret: e.CLIENT_SECRET,
         code: d.code,
         code_verifier: d.verifier,
         redirect_uri: e.SITE + "/admin/",
-      }),
+      }).toString(),
     });
-    token = (await r.json()).access_token;
+    const result = await r.json().catch(() => ({}));
+    if (!r.ok || !result.access_token) {
+      const errors = {
+        incorrect_client_credentials: "GitHub 앱 인증 설정을 확인하세요.",
+        redirect_uri_mismatch:
+          "GitHub 앱의 로그인 복귀 주소가 일치하지 않습니다.",
+        bad_verification_code:
+          "GitHub 승인 코드가 만료되었거나 이미 사용됐습니다. 로그인을 새로 시작하세요.",
+        incorrect_code_verifier: "로그인을 시작한 탭에서 승인을 마쳐 주세요.",
+        unverified_user_email: "GitHub 계정의 이메일 인증이 필요합니다.",
+      };
+      fail(
+        errors[result.error] || "GitHub 승인 확인 실패 (HTTP " + r.status + ")",
+        401,
+      );
+    }
+    token = result.access_token;
   } else if (id) {
     if (route === "/logout") {
       await db("DELETE FROM sessions WHERE id=?", id).run();
@@ -226,7 +243,13 @@ async function handle(request, e) {
       ).first()
     )?.token;
   }
-  if (!token) fail("세션이 만료되었습니다. 다시 로그인하세요.", 401);
+  if (!token)
+    fail(
+      id
+        ? "세션이 만료되었습니다. 다시 로그인하세요."
+        : "로그인 정보가 없습니다. 관리자 로그인을 시작하세요.",
+      401,
+    );
   const gh = async (path, body) => {
     const res = await fetch("https://api.github.com/" + path, {
       headers: {
@@ -246,7 +269,7 @@ async function handle(request, e) {
   };
   if (String((await gh("user")).id) !== e.OWNER_ID)
     fail("등록된 운영자가 아닙니다", 403);
-  const repo = "repos/" + e.REPO + "/";
+  const repo = "repos/" + e.REPO;
   if (route === "/exchange") {
     if (!(await gh(repo)).permissions?.push)
       fail("저장소 쓰기 권한이 없습니다", 403);
@@ -265,7 +288,7 @@ async function handle(request, e) {
     const sha = /^[0-9a-f]{40}$/.test(d.sha) ? "&head_sha=" + d.sha : "";
     const run = (
       await gh(
-        repo + "actions/workflows/pages.yml/runs?per_page=1&branch=main" + sha,
+        repo + "/actions/workflows/pages.yml/runs?per_page=1&branch=main" + sha,
       )
     ).workflow_runs[0];
     return {
@@ -274,7 +297,7 @@ async function handle(request, e) {
     };
   }
   check(route === "/commit");
-  const ref = await gh(repo + "git/ref/heads/main");
+  const ref = await gh(repo + "/git/ref/heads/main");
   if (d.head !== ref.object.sha)
     fail("다른 변경이 있습니다. 최신 배포 후 다시 열어 주세요.", 409);
   const catalog = await (
