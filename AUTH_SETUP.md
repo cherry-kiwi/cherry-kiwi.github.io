@@ -26,6 +26,7 @@ npx.cmd wrangler@4 d1 create taste-login
 
 ```powershell
 npx.cmd wrangler@4 d1 execute taste-login --remote --file schema.sql
+npx.cmd wrangler@4 d1 execute taste-login --remote --file drafts.sql
 npx.cmd wrangler@4 secret put CLIENT_ID
 npx.cmd wrangler@4 secret put CLIENT_SECRET
 npx.cmd wrangler@4 deploy
@@ -44,4 +45,4 @@ npx.cmd wrangler@4 deploy
 
 [GitHub App 사용자 인증](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)에 state와 PKCE를 적용했습니다. 브라우저는 탭의 sessionStorage에 무작위 세션 ID만 유지합니다. Worker는 서버 측 D1에 사용자 토큰과 만료 시각을 보관합니다. D1 접근 권한은 운영자에게만 허용하세요. 세션은 최대 6시간이며 로그아웃 시 해당 행을 제거합니다. 만료된 행은 다음 로그인 때 정리합니다. GitHub에서 토큰을 취소하면 다음 권한 검사부터 거절됩니다.
 
-허용 출처와 GitHub 숫자 ID를 서버에서 검사합니다. 공개 정적 파일은 누구나 읽을 수 있습니다. 이 도메인의 다른 프로젝트 스크립트도 같은 출처이므로 신뢰할 수 없는 스크립트를 올리지 마세요. 초안과 휴지통은 기기 IndexedDB에 저장됩니다. 암호화된 비공개 원격 저장소가 아닙니다. 대용량 첨부 전에는 Worker CPU와 메모리, GitHub API 및 Pages 한도를 확인하세요.
+허용 출처와 GitHub 숫자 ID를 서버에서 검사합니다. 공개 정적 파일은 누구나 읽을 수 있습니다. 이 도메인의 다른 프로젝트 스크립트도 같은 출처이므로 신뢰할 수 없는 스크립트를 올리지 마세요. 운영 사이트의 초안과 첨부 파일은 IndexedDB와 운영자 전용 D1에 저장되며 종단 간 암호화되지 않습니다. 휴지통과 체험판 초안은 기기에만 남습니다. 대용량 첨부 전에는 Worker CPU와 메모리, GitHub API 및 Pages 한도를 확인하세요.

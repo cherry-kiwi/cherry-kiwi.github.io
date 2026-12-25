@@ -1,3 +1,4 @@
+import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -29,6 +30,7 @@ const options = (list, v) =>
   join(list, (x) => `<option ${v === x ? "selected" : ""}>${esc(x)}</option>`);
 const admin = $("#admin"),
   api = document.body.dataset.api,
+  cloud = api?.startsWith("https://") || api === "/sync",
   session = sessionStorage,
   go = (href) => location.assign(href);
 let c,
@@ -86,12 +88,18 @@ async function call(path, data = {}) {
     delete session.ticket;
     $("#quick").innerHTML = "";
   }
-  if (!res.ok) throw Error(val.error || "요청 실패");
+  if (!res.ok)
+    throw Object.assign(Error(val.error || "요청 실패"), {
+      status: res.status,
+    });
   return val;
 }
 async function login() {
   const { client } = await call("/config");
-  if (!client) throw Error("GitHub 앱 등록을 기다리고 있습니다. 등록 완료 후 다시 로그인하세요.");
+  if (!client)
+    throw Error(
+      "GitHub 앱 등록을 기다리고 있습니다. 등록 완료 후 다시 로그인하세요.",
+    );
   const verifier = (session.verifier = uid() + uid());
   const state = (session.state = uid());
   const hash = await crypto.subtle.digest(
@@ -316,6 +324,33 @@ async function status(sha) {
   }
 }
 async function view(a) {
+  await saveTail;
+  let online = null,
+    intro = "<p>현재 브라우저에만 보관됩니다.</p>";
+  if (a === "draft" && cloud) {
+    panel("임시저장", "<p>동기화 목록을 불러오는 중…</p>");
+    const loading = admin.lastElementChild;
+    try {
+      online = (await call("/drafts/list")).items;
+      intro =
+        "<h3>모든 기기</h3>" +
+        btn("draft", "새로고침") +
+        (join(
+          online,
+          (d) =>
+            `<div class="entry">${esc(d.title)}　${new Date(d.saved).toLocaleString()} ${btn("cloudOpen:" + d.id, "이어쓰기")} ${btn("cloudRemove:" + d.id + ":" + d.rev, "동기화 초안 삭제")}</div>`,
+        ) || "<p>동기화된 초안이 없습니다.</p>");
+    } catch (e) {
+      intro =
+        "<p>동기화 목록을 불러오지 못했습니다. " +
+        esc(e.message) +
+        "</p>" +
+        btn("draft", "다시 시도");
+    }
+    if (!loading.isConnected) return;
+    intro +=
+      "<h3>이 기기에만 저장된 초안</h3><p>이전 초안은 열고 임시저장을 누르면 다른 기기에서도 볼 수 있어요.</p>";
+  }
   const drafts = await local("getAll"),
     pending = drafts.filter((d) => !d.trash),
     works = posts.filter((p) => p.meta.work);
@@ -341,7 +376,7 @@ async function view(a) {
       )}<h3>최근 감상</h3>${join(works.sort((x, y) => String(y.meta.finished || y.date).localeCompare(x.meta.finished || x.date)).slice(0, 4), row)}<h3>감상 중</h3>${join(
         works.filter((x) => x.meta.state === "감상 중"),
         row,
-      )}${join(types, (t) => t + " " + works.filter((p) => p.meta.type === t).length + "　")}<p>비공개 · 예약 발행은 비공개 원격 저장소와 예약 작업이 없어 사용할 수 없습니다.</p>`,
+      )}${join(types, (t) => t + " " + works.filter((p) => p.meta.type === t).length + "　")}<p>비공개 · 예약 발행은 지원하지 않습니다.</p>`,
     );
     status();
   } else if (a === "new")
@@ -354,10 +389,14 @@ async function view(a) {
   else if (a === "draft" || a === "trash")
     panel(
       title,
-      "<p>현재 브라우저에만 보관됩니다.</p>" +
+      intro +
         (join(
           drafts
-            .filter((d) => !!d.trash === (a === "trash"))
+            .filter(
+              (d) =>
+                !!d.trash === (a === "trash") &&
+                (!online || !d.cloudRev || d.unsynced),
+            )
             .sort((x, y) => y.saved - x.saved),
           (d) =>
             `<div class="entry">${esc(d.title || d.work || d.type)}　${new Date(d.saved).toLocaleString()} ${btn("resume:" + d.id, d.trash ? "복구 편집" : "이어쓰기")} ${btn("discard:" + d.id, "영구 삭제")}</div>`,
@@ -428,6 +467,8 @@ async function view(a) {
       for (let d of JSON.parse(await e.target.files[0].text()).drafts)
         await local("put", {
           ...d,
+          cloudRev: null,
+          unsynced: true,
           id: uid(),
           path: "",
           restore: false,
@@ -569,7 +610,7 @@ function editor(d) {
   clearInterval(autosave);
   const f = (k, l) =>
     `<label>${l}<input data-key="${k}" value="${esc(d[k])}" type="${["started", "finished"].includes(k) ? "date" : "text"}" ${k === "work" ? 'list="worklist"' : ""}></label>`;
-  admin.innerHTML = `<div class="bar row">${btn("dash", "← 관리")}<small id="saved">현재 기기 초안</small>${btn("save", "임시저장")}${btn("preview", "미리보기")}${btn("publish", "발행", "active")}</div>
+  admin.innerHTML = `<div class="bar row">${btn("dash", "← 관리")}<small id="saved">${cloud && d.cloudRev && !d.unsynced ? "동기화된 초안" : "이 기기 초안"}</small>${btn("save", "임시저장")}${btn("preview", "미리보기")}${btn("publish", "발행", "active")}</div>
  <div id="form"><div class="row"><select aria-label="카테고리" data-key="category">${options(uniq([d.category, ...cats]), d.category)}</select><select aria-label="유형" data-key="type">${options(types, d.type)}</select>${btn("mode", d.source ? "기본 모드" : "Markdown 모드")}${btn("cover", "대표 이미지")}${btn("clearCover", "표지 해제")}<img id="cover" width="50" alt=""></div>
  <input class="title" data-key="title" placeholder="제목을 입력하세요" value="${esc(d.title)}">
  <details ${!d.path ? "open" : ""}><summary>작품 정보　·　${esc(d.type)}</summary><div class="fields">
@@ -668,7 +709,7 @@ function visibility() {
 function touch() {
   dirty = true;
   version++;
-  $("#saved").textContent = "저장 전 · 이 기기";
+  $("#saved").textContent = "변경사항 저장 전";
 }
 function stars() {
   all("#stars button").forEach((b, i) =>
@@ -679,25 +720,56 @@ function stars() {
   );
   $("#score").textContent = live.rating || "–";
 }
-async function save() {
-  if (!live) return;
-  const v = version,
-    d = live;
+let saveTail = Promise.resolve();
+function save(required = false) {
+  if (!live) return Promise.resolve();
+  const target = live,
+    v = version,
+    snap = structuredClone(target);
+  const status = (msg) => {
+    if (live === target && version === v) $("#saved").textContent = msg;
+  };
   saving++;
-  $("#saved").textContent = "저장 중…";
-  try {
-    d.saved = Date.now();
-    await local("put", d);
-    if (live === d && version === v) {
-      dirty = false;
-      $("#saved").textContent = "기기 저장 " + new Date().toLocaleTimeString();
-    }
-  } catch (e) {
-    $("#saved").textContent = "저장 실패";
-    throw e;
-  } finally {
-    saving--;
-  }
+  status("저장 중…");
+  const task = saveTail
+    .then(async () => {
+      snap.cloudRev = target.cloudRev;
+      snap.saved = Date.now();
+      snap.unsynced = cloud;
+      try {
+        await local("put", snap);
+      } catch (e) {
+        status("기기 저장 실패");
+        throw e;
+      }
+      target.saved = snap.saved;
+      target.unsynced = cloud;
+      if (live === target && version === v) dirty = false;
+      if (!cloud) return status("기기 저장 " + new Date().toLocaleTimeString());
+      status("기기 저장 완료 · 동기화 중…");
+      try {
+        if (!session.ticket) throw Error("다시 로그인하세요.");
+        target.cloudRev = snap.cloudRev = await uploadDraft(
+          call,
+          snap,
+          (n, total) => status("동기화 중 " + n + "/" + total),
+        );
+      } catch (e) {
+        status("이 기기에만 저장됨 · " + e.message);
+        if (required) throw e;
+        return;
+      }
+      target.unsynced = snap.unsynced = false;
+      try {
+        await local("put", snap);
+      } catch {
+        return status("동기화 완료 · 기기 사본 갱신 실패");
+      }
+      status("동기화 완료 " + new Date().toLocaleTimeString());
+    })
+    .finally(() => saving--);
+  saveTail = task.catch(() => {});
+  return task;
 }
 function showImages(root) {
   for (let img of all("img", root)) {
@@ -889,7 +961,7 @@ async function attach(files, kind = "") {
           "<p><br></p>",
       );
     }
-    $("#progress").textContent = paths.length + "장 준비 완료 · 발행 시 전송";
+    $("#progress").textContent = paths.length + "장 준비 완료";
     await save();
   } catch (e) {
     warn(e);
@@ -1092,7 +1164,10 @@ async function commit(d) {
   $("button", m).hidden = true;
   m.oncancel = (e) => e.preventDefault();
   try {
-    if (live) await save();
+    if (live) {
+      await save(true);
+      d.cloudRev = live.cloudRev;
+    }
     const files = {},
       refs = JSON.stringify([d.body, d.cover, d.settings]);
     for (const [path, data] of Object.entries(d.files || {}))
@@ -1103,12 +1178,12 @@ async function commit(d) {
     $("#step").textContent = Object.keys(files).length
       ? "이미지와 글을 전송 중입니다…"
       : "저장소에 반영 중입니다…";
-    const { sha } = await call("/commit", { ...d, files });
+    const { sha, draftRemoved } = await call("/commit", { ...d, files });
     dirty = false;
     clearInterval(autosave);
     if (d.action === "save") await local("delete", d.id).catch(() => {});
     localStorage.lastDeploy = sha;
-    m.innerHTML = `<h2>저장 완료</h2><p>${esc(sha.slice(0, 8))} · <a id="deploy">배포 확인 중…</a></p><a hidden id="fresh" href="${esc(d.action === "save" ? d.url || "/record/" + d.id + "/" : "/")}">블로그에서 확인 ↗</a>　<a href="/admin/">관리로 돌아가기</a>`;
+    m.innerHTML = `<h2>저장 완료</h2>${draftRemoved === false ? "<p>동기화 초안이 남아 있습니다. 최신 내용을 확인하세요.</p>" : ""}<p>${esc(sha.slice(0, 8))} · <a id="deploy">배포 확인 중…</a></p><a hidden id="fresh" href="${esc(d.action === "save" ? d.url || "/record/" + d.id + "/" : "/")}">블로그에서 확인 ↗</a>　<a href="/admin/">관리로 돌아가기</a>`;
     for (let i = 0; i < 36 && m.isConnected; i++) {
       if (["success", "failure", "cancelled"].includes(await status(sha)))
         break;
@@ -1132,7 +1207,8 @@ async function action(e) {
   if (a === "login") return login();
   if (busy) return;
   if (a === "logout") {
-    if (live) await save();
+    if (live && dirty) await save();
+    await saveTail;
     await call("/logout");
     delete session.ticket;
     dirty = false;
@@ -1151,6 +1227,7 @@ async function action(e) {
   ) {
     if (!admin)
       return go("/admin/#" + a + ":" + encodeURIComponent(p?.path || ""));
+    if (saving) await saveTail;
     if (dirty && !confirm("저장하지 않은 변경을 두고 이동할까요?")) return;
     dirty = false;
     if (nav.some(([k]) => k === a)) return view(a);
@@ -1192,8 +1269,56 @@ async function action(e) {
         return view("dash");
       }
       break;
+    case "cloudRemove": {
+      const [id, rev] = v.split(":");
+      if (
+        !confirm("모든 기기의 동기화 목록에서 초안과 첨부 이미지를 삭제할까요?")
+      )
+        return;
+      await call("/drafts/remove", { id, rev });
+      const cached = await local("get", id);
+      if (cached?.cloudRev === rev && !cached.unsynced)
+        await local("delete", id);
+      return view("draft");
+    }
+    case "cloudOpen":
     case "resume": {
-      const d = await local("get", v);
+      const cached = await local("get", v);
+      const d = a === "cloudOpen" ? await downloadDraft(call, v) : cached;
+      if (!b.isConnected) return;
+      if (
+        a === "cloudOpen" &&
+        cached &&
+        (!cached.cloudRev || cached.unsynced)
+      ) {
+        await local("put", {
+          ...cached,
+          title: "기기 사본 · " + (cached.title || cached.work || cached.type),
+          id: uid(),
+          path: "",
+          url: "",
+          cloudRev: null,
+          unsynced: true,
+        });
+      }
+      if (a === "cloudOpen") await local("put", d);
+      if (a === "resume" && cloud && d.unsynced) {
+        const remote = (await call("/drafts/list")).items.find(
+          (row) => row.id === v,
+        );
+        if ((remote?.rev || null) !== (d.cloudRev || null)) {
+          if (
+            !confirm(
+              "다른 기기에서 변경 또는 삭제된 초안입니다. 새 글 사본으로 열까요?",
+            )
+          )
+            return;
+          d.id = uid();
+          d.cloudRev = null;
+          d.path = "";
+          d.url = "";
+        }
+      }
       if (d.trash) {
         if (posts.some((x) => x.path === d.path))
           throw Error("원본이 아직 공개 상태입니다. 배포 후 새로고침하세요.");
@@ -1212,6 +1337,7 @@ async function action(e) {
           d.path = "";
           d.url = "";
           d.id = uid();
+          d.cloudRev = null;
         }
         d.head = c.head;
       }
@@ -1235,6 +1361,8 @@ async function action(e) {
         if (live.path && !live.originalSaved) {
           await local("put", {
             ...live,
+            cloudRev: null,
+            unsynced: true,
             id: uid(),
             title: "원문 · " + live.title,
           });
@@ -1387,7 +1515,7 @@ async function init() {
   }
 }
 window.addEventListener("beforeunload", (e) => {
-  if (dirty || busy) {
+  if (dirty || busy || saving) {
     e.preventDefault();
     e.returnValue = "";
   }

@@ -1,3 +1,4 @@
+import { draftAPI, removeDraft } from "./draft-api.js";
 import YAML from "yaml";
 import {
   fields,
@@ -283,6 +284,7 @@ async function handle(request, e) {
     ).run();
     return { id };
   }
+  if (route.startsWith("/drafts/")) return draftAPI(db, e.OWNER_ID, route, d);
   if (route === "/session") return { ok: true };
   if (route === "/status") {
     const sha = /^[0-9a-f]{40}$/.test(d.sha) ? "&head_sha=" + d.sha : "";
@@ -297,6 +299,18 @@ async function handle(request, e) {
     };
   }
   check(route === "/commit");
+  const synced = d.action === "save" && d.cloudRev;
+  if (
+    synced &&
+    (
+      await db(
+        "SELECT rev FROM private_drafts WHERE owner=? AND id=?",
+        e.OWNER_ID,
+        d.id,
+      ).first()
+    )?.rev !== synced
+  )
+    fail("다른 기기에서 초안이 변경되었습니다.", 409);
   const ref = await gh(repo + "/git/ref/heads/main");
   if (d.head !== ref.object.sha)
     fail("다른 변경이 있습니다. 최신 배포 후 다시 열어 주세요.", 409);
@@ -322,7 +336,10 @@ async function handle(request, e) {
       "저장 거절 · 변경 충돌, 브랜치 권한 또는 첨부 크기를 확인하세요.",
       409,
     );
-  return { sha };
+  const draftRemoved =
+    !synced ||
+    (await removeDraft(db, e.OWNER_ID, d.id, synced).catch(() => false));
+  return { sha, draftRemoved };
 }
 export default {
   async fetch(req, env) {
