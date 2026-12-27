@@ -36,7 +36,7 @@ export function folderManager({
     const line = (o, i, j = -1) => {
       const a = j === -1 ? groups : groups[i].kids,
         n = j === -1 ? i : j;
-      return `<div class="folderRow ${j < 0 ? "root" : ""}" data-i="${i}" data-j="${j}"><strong>${j < 0 ? "▰" : "└"}　${esc(o.name)} (${size(o) + (o.kids || []).reduce((v, x) => v + size(x), 0)})</strong><button data-op="up" aria-label="위로" ${n ? "" : "disabled"}>↑</button><button data-op="down" aria-label="아래로" ${n + 1 < a.length ? "" : "disabled"}>↓</button><button data-op="edit">수정</button><button data-op="remove">삭제</button></div>`;
+      return `<div class="folderRow ${j < 0 ? "root" : ""}" data-i="${i}" data-j="${j}"><strong>${j < 0 ? '<img width="18" alt="" src="/assets/folder.svg">' : "└"}　${esc(o.name)} (${size(o) + (o.kids || []).reduce((v, x) => v + size(x), 0)})</strong><button data-op="up" aria-label="위로" ${n ? "" : "disabled"}>↑</button><button data-op="down" aria-label="아래로" ${n + 1 < a.length ? "" : "disabled"}>↓</button><button data-op="edit">수정</button><button data-op="remove">삭제</button></div>`;
     };
     box.innerHTML =
       '<div class="row treeTools"><button data-op="new">＋ 카테고리 추가</button><button class="active" data-op="save">저장하기</button></div>' +

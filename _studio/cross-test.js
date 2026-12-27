@@ -36,7 +36,7 @@ try {
   await e.goto(url);
   await click("new");
   await click("start:한줄평");
-  await e.locator(".preferences summary").click();
+  await e.locator(".preferences summary").first().click();
   await e.locator("[data-key=work]").fill("테스트 영화");
   await e.locator("[data-key=line]").fill("달빛이 선명하다");
   await click("star:4");

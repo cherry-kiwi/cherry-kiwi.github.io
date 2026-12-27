@@ -122,9 +122,9 @@ try {
   await p.waitForSelector(".signin");
   await p.evaluate((id) => (sessionStorage.ticket = id), ticket);
   await p.reload();
-  await click("new");
+  await p.click("header .compose");
   await click("start:영화");
-  await p.locator(".preferences summary").click();
+  await p.locator(".preferences summary").first().click();
   await fill("work", "달빛");
   await fill("publishedAt", "2025-09-27T21:35");
   await fill("line", "짧은 감상");
@@ -133,6 +133,7 @@ try {
   await p.locator("#rich").fill("감상 본문");
   await p.locator("#rich").press("Control+a");
   await click("cmd:bold");
+  await click("options");
   await click("mode");
   assert.match(await p.locator("#md").inputValue(), /<(b|strong)>/);
   await click("mode");
@@ -185,6 +186,7 @@ try {
     .first()
     .evaluate((i) => i.click());
   await click("image:대표 지정");
+  assert.equal(await p.locator("#rich [data-is-cover]").count(), 1);
   await p
     .locator("#rich img")
     .first()
@@ -216,6 +218,14 @@ try {
   await click("confirm");
   await p.waitForSelector("#fresh");
   assert.equal(writes, 1);
+  const savedPost = JSON.parse(
+    fs.readFileSync("_lab/payload.json"),
+  ).additions.find((x) => x.path.startsWith("_posts/"));
+  assert(
+    !Buffer.from(savedPost.contents, "base64")
+      .toString()
+      .includes("data-cover-label"),
+  );
   await p.reload();
   await click("posts");
   await click("edit:0");
@@ -231,10 +241,14 @@ try {
   await click("dash");
   await click("new");
   await click("start:한줄평");
-  await p.locator(".preferences summary").click();
+  await p.locator(".preferences summary").first().click();
   await fill("work", "한줄평");
   await fill("line", "좋았다");
   await click("star:4");
+  await click("jumpPrefs");
+  await click("format");
+  assert(await p.locator("#toolbar").isVisible());
+  await click("format");
   await p.locator("#files").setInputFiles(file);
   await p.waitForFunction(() => document.querySelector("#rich img"));
   await click("save");

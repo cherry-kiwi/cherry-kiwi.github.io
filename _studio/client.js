@@ -1,3 +1,4 @@
+import { glyph } from "./icons.js";
 import { tree, flat, sep, folderManager } from "./folders.js";
 import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
@@ -158,6 +159,7 @@ function shelf() {
     root = (x) => x.split(sep)[0],
     match = (x, p) => !x || x === p.category || root(p.category) === x;
   search.value = params.get("q") || "";
+  if (params.has("search")) search.focus();
   const url = (x) => "/?cat=" + encodeURIComponent(x);
   const folders = tree(cats);
   const link = (x) =>
@@ -286,7 +288,7 @@ function shelf() {
       '<button data-act="toggle" aria-label="' +
       (list ? "갤러리" : "목록") +
       '">' +
-      (list ? "▦" : "☷") +
+      glyph(list ? "grid" : "list") +
       "</button>";
     const total = Math.ceil(rows.length / s.limit);
     page = Math.min(page, total || 1);
@@ -333,7 +335,7 @@ function shelf() {
     draw();
   };
   $(".wide").onclick = (e) => {
-    const a = e.target.dataset.act;
+    const a = e.target.closest("button")?.dataset.act;
     if (!a) return;
     if (a === "order") {
       reverse = !reverse;
@@ -395,18 +397,52 @@ function panel(title, html) {
   document.body.classList.remove("writing");
   clearInterval(autosave);
   live = null;
-  admin.innerHTML = `<div class="row bar">${join(
-    nav.filter(([k]) =>
-      ["dash", "new", "folders", "draft", "media", "posts"].includes(k),
-    ),
-    ([a, l]) => btn(a, l, l === title ? "active" : ""),
-  )}<details class="more"><summary>더보기</summary>${join(
+
+  const home = title === "대시보드",
+    folders = title === "카테고리 관리";
+  const back = btn("dash", "← 관리", "adminBack");
+  const primary = ["folders", "draft", "media"];
+  const tabs = primary
+    .map((k) =>
+      btn(
+        k,
+        { folders: "카테고리 관리", draft: "임시저장", media: "이미지" }[k],
+      ),
+    )
+    .join("");
+  const more = join(
     nav.filter(
-      ([k]) =>
-        !["dash", "new", "folders", "draft", "media", "posts"].includes(k),
+      ([k]) => !primary.includes(k) && !["dash", "new", "posts"].includes(k),
     ),
     ([a, l]) => btn(a, l),
-  )}${btn("logout", "로그아웃")}</details></div>${title === "대시보드" ? "" : "<h2>" + esc(title) + "</h2>"}${html}`;
+  );
+  admin.innerHTML =
+    (home
+      ? '<div id="dashboardHead"></div><div class="row tabs">' +
+        tabs +
+        '<details class="more"><summary>더보기</summary><div>' +
+        more +
+        btn("logout", "로그아웃") +
+        "</div></details></div>"
+      : '<div class="row adminHeading">' +
+        back +
+        "<h2>" +
+        esc(title) +
+        "</h2></div>") + html;
+  admin.className = home ? "dashboard" : folders ? "categoryManager" : "";
+  if (home) {
+    $("#dashboardHead").append($(".dashIntro"));
+    $(".dashIntro").insertAdjacentHTML(
+      "beforeend",
+      btn("new", "새 글 쓰기", "phoneNew"),
+    );
+    $("[data-act=folders]", admin).insertAdjacentHTML(
+      "afterbegin",
+      glyph("folder"),
+    );
+    $(".phoneNew").insertAdjacentHTML("afterbegin", glyph("plus"));
+  }
+  scrollTo(0, 0);
 }
 function row(p) {
   const i = posts.indexOf(p);
@@ -486,12 +522,14 @@ async function view(a) {
     panel(
       title,
       '<div class="dashIntro"><div class="inkFrame portrait"><div></div></div><h2>' +
-        esc(s.nick) +
+        esc(s.nick === "Cherry Kiwi" ? "체리키위" : s.nick) +
         "의 보관함</h2></div>" +
         (recent
-          ? '<div class="resume"><strong>' +
+          ? '<div class="resume"><div class="inkFrame draftPic"><div></div></div><div><strong>' +
             esc(recent.title || recent.work || recent.type) +
-            "</strong>" +
+            "</strong><small>임시저장　·　사진 " +
+            (recent.body?.match(/<img |!\[/g) || []).length +
+            "장</small></div>" +
             btn("resume:" + recent.id, "이어서 쓰기", "active") +
             "</div>"
           : "") +
@@ -499,13 +537,15 @@ async function view(a) {
         btn("posts", "전체 보기 →") +
         "</div>" +
         join(
-          posts.slice(0, 5),
+          posts.slice(0, 4),
           (p) =>
             '<a class="recentItem" href="' +
             esc(p.url) +
             '">' +
             (p.thumb && !p.meta.spoiler
-              ? '<img src="' + esc(p.thumb) + '" alt="">'
+              ? '<span class="recentThumb"><img src="' +
+                esc(p.thumb) +
+                '" alt=""></span>'
               : "") +
             "<div>" +
             esc(p.meta.title) +
@@ -513,10 +553,41 @@ async function view(a) {
             esc(p.category) +
             " · " +
             p.date +
-            "</small></div></a>",
+            "</small></div><span>›</span></a>",
         ) +
         '</section><p>최근 배포　<a id="deploy">확인 중</a></p>',
     );
+    if (recent) {
+      const photo = recent.files?.[recent.cover?.slice(1)] || recent.cover;
+      if (photo && /^(data:image\/|\/assets\/)/.test(photo)) {
+        const img = new Image();
+        img.className = "draftPic";
+        img.alt = "";
+        img.src = photo;
+        $(".draftPic").replaceWith(img);
+      }
+      $(".resume button").insertAdjacentHTML("afterbegin", glyph("pen"));
+    }
+    if (cloud) {
+      const anchor = $(".recent");
+      call("/drafts/list")
+        .then(({ items }) => {
+          if (!anchor.isConnected || !items?.length) return;
+          const latest = items.sort((a, b) => b.saved - a.saved)[0];
+          if (recent && recent.saved >= latest.saved) return;
+          $(".resume")?.remove();
+          anchor.insertAdjacentHTML(
+            "beforebegin",
+            '<div class="resume"><div class="inkFrame draftPic"><div></div></div><div><strong>' +
+              esc(latest.title || "제목 없음") +
+              "</strong><small>동기화된 초안</small></div>" +
+              btn("cloudOpen:" + latest.id, "이어서 쓰기", "active") +
+              "</div>",
+          );
+          $(".resume button").insertAdjacentHTML("afterbegin", glyph("pen"));
+        })
+        .catch(() => {});
+    }
     status();
   } else if (a === "new")
     panel(
@@ -745,6 +816,106 @@ let range,
 function kstMinute(ms = Date.now()) {
   return new Date(ms + 32400000).toISOString().slice(0, 16);
 }
+function arrangeEditor() {
+  const get = (a) => $('[data-act="' + a + '"]', admin);
+  const move = (to, ...nodes) => to.append(...nodes);
+  const prefs = $(".preferences"),
+    paper = $(".paper"),
+    toolsBox = $("#toolbar");
+  get("dash").innerHTML = glyph("back") + "<span>글쓰기</span>";
+  get("dash").ariaLabel = "관리로 돌아가기";
+  const [time, help, settings, work, rating] = [...prefs.children].slice(1);
+  const [category, type, coverBtn, clearBtn, image] = [...settings.children];
+  category.className = "chooseCategory";
+  time.className = "pubTime";
+  const coverRow = document.createElement("div");
+  coverRow.className = "coverRow";
+  coverRow.innerHTML = "<b>대표 이미지</b>";
+  move(coverRow, image, coverBtn, clearBtn);
+  coverBtn.textContent = live.cover ? "변경" : "사진 선택";
+  rating.className = "ratingRow";
+  const stars = document.createElement("section");
+  stars.className = "starSection";
+  stars.innerHTML = "<b>나의 별점</b>";
+  get("star:0").textContent = "초기화";
+  move(stars, $("#stars"), $("#score"), get("star:0"));
+  const extra = document.createElement("details");
+  extra.innerHTML = "<summary>글 유형과 표시 설정</summary>";
+  move(extra, type, rating);
+  const tagField = $('[data-key="tags"]');
+  const tagBox = document.createElement("label");
+  tagBox.className = "tagField";
+  tagBox.innerHTML = glyph("tag") + " 태그 추가";
+  tagField.placeholder = "쉼표로 구분";
+  move(tagBox, tagField, $("#taglist"));
+  move(prefs, category, stars, coverRow, work, tagBox, time, help, extra);
+  settings.remove();
+  const files = $("#files"),
+    row = files.parentElement;
+  row.className = "assetTools";
+  const strip = document.createElement("div");
+  strip.className = "editStrip";
+  paper.insertBefore(strip, row);
+  strip.innerHTML =
+    '<div class="formatMain"></div>' +
+    btn("layout", "사진 배치") +
+    btn("tool:링크", "링크") +
+    btn("options", "더보기");
+  const format = $(".formatMain");
+  const block = $("#block");
+  block.options[0].textContent = "본문";
+  block.options[0].value = "P";
+  move(format, block);
+  for (const [k, label] of [
+    ["bold", "B"],
+    ["italic", "𝑰"],
+    ["formatQuote", "❝"],
+  ]) {
+    if (k === "formatQuote")
+      format.insertAdjacentHTML("beforeend", btn("quote", label));
+    else {
+      const command = get("cmd:" + k);
+      command.ariaLabel = command.textContent;
+      command.textContent = label;
+      format.append(command);
+    }
+  }
+  const photo = get("upload");
+  photo.innerHTML = glyph("image") + "사진";
+  strip.insertBefore(photo, get("layout"));
+  get("layout").insertAdjacentHTML("afterbegin", glyph("split"));
+  get("tool:링크").insertAdjacentHTML("afterbegin", glyph("link"));
+  strip.onmousedown = (e) => {
+    if (e.target.closest("button")) e.preventDefault();
+  };
+  toolsBox.open = false;
+  toolsBox.querySelector("summary").textContent = "추가 서식";
+  const extraTools = document.createElement("section");
+  extraTools.className = "extraTools";
+  extraTools.hidden = true;
+  strip.after(extraTools);
+  move(extraTools, row, toolsBox);
+  const quick = document.createElement("div");
+  quick.className = "phoneActions";
+  quick.innerHTML =
+    btn("jumpCat", live.category + " ⌄") + btn("jumpWork", "작품 정보 ＋");
+  strip.before(quick);
+  const dock = document.createElement("nav");
+  dock.className = "writeDock";
+  for (const [key, label, icon] of [
+    ["upload", "사진", "image"],
+    ["layout", "배치", "split"],
+    ["format", "서식", "pen"],
+    ["tool:링크", "링크", "link"],
+    ["jumpPrefs", "설정", "menu"],
+  ]) {
+    dock.insertAdjacentHTML("beforeend", btn(key, label));
+    dock.lastElementChild.insertAdjacentHTML("afterbegin", glyph(icon));
+  }
+  admin.append(dock);
+  const status = $("#saved");
+  status.setAttribute("role", "status");
+}
 function editor(d) {
   if (!cats.includes(d.category)) {
     d.category = posts.find((p) => p.path === d.path)?.category || cats[0];
@@ -755,6 +926,8 @@ function editor(d) {
     if (p) d.publishedAt = kstMinute(Date.parse(p.meta.date || p.date));
   }
   document.body.classList.add("writing");
+  admin.className = "";
+  scrollTo(0, 0);
   live = d;
   dirty = false;
   range = null;
@@ -773,10 +946,14 @@ function editor(d) {
  <details id="toolbar" ${innerWidth > 650 ? "open" : ""}><summary>서식 도구</summary>
  <select id="block">${options(["P", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "PRE"])}</select><select id="fontSize">${options(["크기", 1, 2, 3, 4, 5, 6, 7])}</select>
  ${join(Object.entries(commands), ([k, l]) => btn("cmd:" + k, l))}
- 글자<input type="color" id="foreColor"> 형광펜<input type="color" id="hiliteColor" value="#ffec99">${join(tools, (k) => btn("tool:" + k, k))}</details>
+ 글자<input type="color" id="foreColor"> 형광펜<input type="color" id="hiliteColor" value="#ffec99">${join(
+   tools.filter((k) => k !== "링크"),
+   (k) => btn("tool:" + k, k),
+ )}</details>
  <div id="rich" class="prose" contenteditable="true" data-help="내용을 입력하세요. 이미지를 끌어 놓거나 Ctrl + V로 붙여넣으세요."></div>
  <textarea id="md" placeholder="Markdown · HTML 원문"></textarea>
  <input data-key="tags" list="taglist" placeholder="태그를 쉼표로 구분하세요" value="${esc(d.tags)}"><datalist id="taglist">${options(tags)}</datalist></section></div>`;
+  arrangeEditor();
   const rich = $("#rich"),
     md = $("#md");
   function remember() {
@@ -786,6 +963,19 @@ function editor(d) {
   }
   rich.onkeyup = rich.onmouseup = rich.onblur = remember;
   rich.onclick = (e) => {
+    const fig = e.target.closest("figure[data-cover-label]");
+    if (
+      fig &&
+      e.target === fig &&
+      e.clientY - fig.getBoundingClientRect().top <= 36 &&
+      e.clientX - fig.getBoundingClientRect().left <= 95
+    ) {
+      const img = $("img", fig);
+      live.cover = img.dataset.src || img.getAttribute("src");
+      cover();
+      touch();
+      return;
+    }
     if (e.target.tagName === "IMG") imageDialog(e.target);
   };
   $("#toolbar").onmousedown = (e) => {
@@ -801,6 +991,8 @@ function editor(d) {
       d[k] = el.type === "checkbox" ? el.checked : el.value;
       if (k === "publishedAt") delete d.date;
       if (k === "type") visibility();
+      if (k === "category")
+        $('[data-act="jumpCat"]').textContent = d.category + " ⌄";
       if (k === "work") {
         const match = posts.find((p) => p.meta.work === d.work);
         if (match)
@@ -870,7 +1062,8 @@ function stars() {
       Math.min(100, Math.max(0, ((live.rating || 0) - i) * 100)) + "%",
     ),
   );
-  $("#score").textContent = live.rating || "–";
+  $("#score").textContent = live.rating || "";
+  $('[data-act="star:0"]').hidden = !live.rating;
 }
 let saveTail = Promise.resolve();
 function save(required = false) {
@@ -933,20 +1126,38 @@ function showImages(root) {
     }
   }
 }
+function markImages() {
+  for (const fig of all("#rich figure")) {
+    const img = $("img", fig);
+    if (!img) continue;
+    const selected =
+      !!live.cover &&
+      (img.dataset.src || img.getAttribute("src")) === live.cover;
+    fig.dataset.coverLabel = selected ? "★ 대표" : "☆ 대표 지정";
+    fig.toggleAttribute("data-is-cover", selected);
+  }
+}
 function cover() {
+  markImages();
   const el = $("#cover");
   el.hidden = !live.cover;
+  $('[data-act="cover"]').textContent = live.cover ? "변경" : "사진 선택";
+  $('[data-act="clearCover"]').hidden = !live.cover;
   if (live.cover) el.src = live.files[live.cover.slice(1)] || live.cover;
 }
 function mode() {
   const d = live;
   $("#rich").hidden = $("#toolbar").hidden = d.source;
+  $(".formatMain").hidden = d.source;
+  $(".paper").classList.toggle("sourceMode", d.source);
+  if (d.source) $(".extraTools").hidden = false;
   $("#md").hidden = !d.source;
   $('[data-act="mode"]').textContent = d.source ? "기본 모드" : "Markdown 모드";
   if (d.source) $("#md").value = d.body;
   else {
     $("#rich").innerHTML = clean(marked.parse(d.body));
     showImages($("#rich"));
+    markImages();
   }
 }
 function syncRich() {
@@ -955,6 +1166,10 @@ function syncRich() {
   for (const img of all("img[data-src]", copy)) {
     img.setAttribute("src", img.dataset.src);
     delete img.dataset.src;
+  }
+  for (const fig of all("figure", copy)) {
+    delete fig.dataset.coverLabel;
+    fig.removeAttribute("data-is-cover");
   }
   live.body = copy.innerHTML;
 }
@@ -980,6 +1195,7 @@ function insert(html) {
   } else {
     command("insertHTML", html);
     showImages($("#rich"));
+    markImages();
   }
 }
 function tool(k) {
@@ -1101,8 +1317,13 @@ async function attach(files, kind = "") {
       live.cover = paths[0];
       cover();
     } else if (kind === "replace") {
+      if (live.cover === (chosen.dataset.src || chosen.getAttribute("src"))) {
+        live.cover = paths[0];
+        cover();
+      }
       chosen.src = chosen.dataset.src = paths[0];
       showImages($("#rich"));
+      markImages();
       syncRich();
     } else {
       const col =
@@ -1157,7 +1378,13 @@ function imageDialog(img) {
       f.append(cap);
     }
     if (k === "교체") pick("replace");
-    if (k === "삭제") f.remove();
+    if (k === "삭제") {
+      f.remove();
+      if (live.cover === x) {
+        live.cover = "";
+        cover();
+      }
+    }
     if (k === "대표 지정") {
       live.cover = x;
       cover();
@@ -1503,6 +1730,42 @@ async function action(e) {
       }
       return editor(d);
     }
+    case "jumpWork":
+    case "jumpCat":
+    case "jumpPrefs": {
+      const target =
+        a === "jumpWork"
+          ? $(".preferences details")
+          : a === "jumpCat"
+            ? $('[data-key="category"]')
+            : $(".preferences");
+      if (a === "jumpWork") target.open = true;
+      target.scrollIntoView({ block: "start" });
+      if (a === "jumpCat") target.focus({ preventScroll: true });
+      break;
+    }
+    case "layout": {
+      const m = modal(
+        "사진 배치",
+        ["2열", "3열", "비교"].map((k) => btn("tool:" + k, k)).join(" "),
+      );
+      m.addEventListener("click", (ev) => {
+        if (ev.target.closest('[data-act^="tool:"]')) m.close();
+      });
+      break;
+    }
+    case "quote":
+      command("formatBlock", "BLOCKQUOTE");
+      break;
+    case "options":
+    case "format": {
+      const more = $(".extraTools");
+      more.hidden = !more.hidden;
+      $(".paper").classList.toggle("showFormat", !more.hidden);
+      $("#toolbar").open = !more.hidden;
+      if (!more.hidden) $(".editStrip").scrollIntoView({ block: "center" });
+      break;
+    }
     case "save":
       return save();
     case "mode":
@@ -1599,6 +1862,11 @@ async function action(e) {
 function warn(e) {
   alert(e.message || String(e));
 }
+$("#openMenu").onclick = () =>
+  modal(
+    "메뉴",
+    '<nav class="menuLinks"><a href="/">홈</a><a href="/tags/">태그</a><a href="/admin/">관리</a><a href="/admin/#new">글쓰기</a><a href="/about/">소개</a><a href="/feed.xml">RSS</a></nav>',
+  );
 async function init() {
   c = await (await fetch("/catalog.json", { cache: "no-store" })).json();
   s = c.settings;
