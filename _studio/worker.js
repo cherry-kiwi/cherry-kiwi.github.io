@@ -1,3 +1,4 @@
+import { openLocked, lockedPart, storeLocked } from "./locked.js";
 import { draftAPI, removeDraft } from "./draft-api.js";
 import YAML from "yaml";
 import {
@@ -38,6 +39,16 @@ export function changes(c, d) {
     deletions = [],
     add = (path, text) => additions.push({ path, contents: encode(text) });
   const before = c.posts.find((x) => x.path === d.path);
+  if (d.action === "save") {
+    check(
+      !before?.meta.lockRev || (d.locked && d.id === before.meta.id_archive),
+      "보호글은 잠금 상태로만 수정할 수 있어요.",
+    );
+    check(
+      !d.locked || ((!before || before.meta.lockRev) && uuid.test(d.lockRev)),
+      "보호글은 새 글로 작성해 주세요.",
+    );
+  }
   const map = { ...c.settings.categoryMap };
   const saveTree = (categories) =>
     add(
@@ -224,6 +235,21 @@ export function changes(c, d) {
         d.body.length <= 500000 &&
         !d.body.includes("<!--END-BODY-->"),
     );
+    if (d.locked) {
+      const publicMeta = {
+        layout: "post",
+        archive_edit: true,
+        id_archive: d.id,
+        updated: m.updated,
+        title: m.title,
+        date: m.date,
+        categories: m.categories,
+        permalink: m.permalink,
+        lockRev: d.lockRev,
+      };
+      add(path, "---\n" + YAML.stringify(publicMeta) + "---\n");
+      return { additions, deletions };
+    }
     add(path, "---\n" + YAML.stringify(m, { lineWidth: 0 }) + "---\n" + d.body);
   }
   for (const [path, contents] of Object.entries(d.files || {})) {
@@ -291,6 +317,8 @@ async function handle(request, e) {
   const d = await request.json();
   if (route === "/config") return { client: e.CLIENT_ID };
   const db = (sql, ...params) => e.DB.prepare(sql).bind(...params);
+  if (route === "/locked/open") return openLocked(db, d, request);
+  if (route === "/locked/part") return lockedPart(db, d);
   if (route === "/guestbook/list") return notes(db, d, false);
   if (route === "/guestbook/write") {
     const name = typeof d.nickname === "string" ? d.nickname.trim() : "",
@@ -412,6 +440,7 @@ async function handle(request, e) {
   }
   if (route.startsWith("/drafts/")) return draftAPI(db, e.OWNER_ID, route, d);
   if (route === "/session") return { ok: true };
+  if (route === "/locked/owner") return openLocked(db, d, request, true);
   if (route === "/guestbook/admin") return notes(db, d, true);
   if (route === "/guestbook/moderate") {
     check(uuid.test(d.id) && ["approve", "delete"].includes(d.action));
@@ -454,7 +483,11 @@ async function handle(request, e) {
   const catalog = await (
     await fetch(e.SITE + "/catalog.json?v=" + d.head, { cache: "no-store" })
   ).json();
+  const previous = catalog.posts.find((x) => x.path === d.path)?.meta.lockRev;
+  const locking = d.action === "save" && d.locked;
+  if (locking) d.lockRev = crypto.randomUUID();
   const fileChanges = changes(catalog, d);
+  if (locking) await storeLocked(db, e.DB, d, previous, d.lockRev);
   const result = await gh("graphql", {
     query:
       "mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}",
@@ -473,6 +506,8 @@ async function handle(request, e) {
       "저장 거절 · 변경 충돌, 브랜치 권한 또는 첨부 크기를 확인하세요.",
       409,
     );
+  if (previous && (locking || d.action === "delete"))
+    await db("DELETE FROM locked_posts WHERE rev=?", previous).run();
   const draftRemoved =
     !synced ||
     (await removeDraft(db, e.OWNER_ID, d.id, synced).catch(() => false));

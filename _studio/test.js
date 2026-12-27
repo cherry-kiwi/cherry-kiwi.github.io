@@ -57,8 +57,17 @@ for (let p of c.posts) {
     category: p.category,
     body: p.body,
     action: "save",
-    tags: p.meta.tags.join(","),
+    tags: (p.meta.tags || []).join(","),
   };
+  if (p.meta.lockRev) {
+    assert.throws(() => changes(c, d));
+    assert.equal(p.body.trim(), "");
+    Object.assign(d, {
+      id: p.meta.id_archive,
+      locked: true,
+      lockRev: crypto.randomUUID(),
+    });
+  }
   const r = changes(c, d);
   const out = parse(Buffer.from(r.additions[0].contents, "base64").toString());
   assert.equal(out.body, p.body);

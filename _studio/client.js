@@ -349,15 +349,17 @@ function shelf() {
     $("#cards").innerHTML =
       join(rows.slice((page - 1) * s.limit, page * s.limit), (p) => {
         const n = posts.indexOf(p) % 4;
-        const art = p.meta.spoiler
-          ? "스포일러"
-          : p.thumb
-            ? '<img loading="lazy" src="' + esc(p.thumb) + '" alt="">'
-            : '<div class="inkFrame"><div style="background-image:url(/assets/diary2.png);background-position:' +
-              (n % 2 ? 99 : 1) +
-              "% " +
-              (n > 1 ? 99 : 1) +
-              '%"></div></div>';
+        const art = p.meta.lockRev
+          ? '<span class="lockBadge">🔒 보호글</span>'
+          : p.meta.spoiler
+            ? "스포일러"
+            : p.thumb
+              ? '<img loading="lazy" src="' + esc(p.thumb) + '" alt="">'
+              : '<div class="inkFrame"><div style="background-image:url(/assets/diary2.png);background-position:' +
+                (n % 2 ? 99 : 1) +
+                "% " +
+                (n > 1 ? 99 : 1) +
+                '%"></div></div>';
         return (
           '<a class="card" href="' +
           esc(p.url) +
@@ -946,6 +948,15 @@ function arrangeEditor() {
   move(tagBox, tagField, $("#taglist"));
   move(prefs, category, stars, coverRow, work, tagBox, time, help, extra);
   settings.remove();
+  if (!live.path || live.lockRev) {
+    category.insertAdjacentHTML(
+      "afterend",
+      '<label class="lockOption"><input type="checkbox" data-key="locked" ' +
+        (live.locked ? "checked " : "") +
+        (live.lockRev ? "disabled" : "") +
+        "> 비밀번호 보호</label>",
+    );
+  }
   const files = $("#files"),
     row = files.parentElement;
   row.className = "assetTools";
@@ -1617,25 +1628,172 @@ function settings(a) {
 }
 function showImagesFor(root, files) {
   for (const im of all("img", root)) {
-    const k = im.getAttribute("src").slice(1);
+    const k = (im.getAttribute("src") || "").slice(1);
     if (files[k]) im.src = files[k];
   }
+}
+async function lockProof(password, id) {
+  const bytes = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    bytes.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: bytes.encode("taste-archive:" + id),
+      iterations: 600000,
+      hash: "SHA-256",
+    },
+    key,
+    256,
+  );
+  return Array.from(new Uint8Array(bits), (x) =>
+    x.toString(16).padStart(2, "0"),
+  ).join("");
+}
+async function readProtected(p, password) {
+  const rev = p.meta.lockRev;
+  const { token, pieces } =
+    password === undefined
+      ? await call("/locked/owner", { rev })
+      : await call("/locked/open", {
+          rev,
+          proof: await lockProof(password, p.meta.id_archive),
+        });
+  const parts = [];
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      while (next < pieces) {
+        const seq = next++;
+        parts[seq] = (await call("/locked/part", { token, seq })).data;
+      }
+    }),
+  );
+  const data = JSON.parse(parts.join(""));
+  const files = {};
+  for (const [path, base64] of Object.entries(data.files || {})) {
+    const mime = {
+      jpg: "jpeg",
+      jpeg: "jpeg",
+      gif: "gif",
+      png: "png",
+      webp: "webp",
+    }[path.split(".").pop()];
+    if (mime) files[path] = "data:image/" + mime + ";base64," + base64;
+  }
+  return {
+    ...data.notes,
+    body: data.body,
+    cover: data.cover || "",
+    tags: data.tags || "",
+    files,
+    locked: true,
+  };
+}
+function protectedPage(p) {
+  const root = $(".prose .text");
+  root.innerHTML =
+    '<form class="lockedForm"><h2>비밀번호로 보호된 글이에요</h2><label>글 비밀번호<input autocomplete="off" type="password" required maxlength="128"></label><button class="active">열기</button><p role="status"></p></form>';
+  const form = $("form", root),
+    input = $("input", form),
+    status = $("p", form);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    await reveal(input.value);
+  };
+  async function reveal(password) {
+    const buttons = all("button", form);
+    buttons.forEach((b) => (b.disabled = true));
+    status.textContent = "확인 중…";
+    try {
+      const data = await readProtected(p, password);
+      const template = document.createElement("template");
+      template.innerHTML = clean(marked.parse(data.body));
+      showImagesFor(template.content, data.files);
+      input.value = "";
+      root.replaceChildren(template.content);
+      if (data.work || data.line || data.rating)
+        $("#info").innerHTML = info(data);
+      $("#postTags").textContent = split(data.tags)
+        .map((x) => "# " + x)
+        .join("　");
+      window.addEventListener(
+        "pagehide",
+        () => {
+          root.replaceChildren(form);
+          status.textContent = "";
+          $("#info").replaceChildren();
+          $("#postTags").replaceChildren();
+        },
+        { once: true },
+      );
+    } catch (err) {
+      status.textContent = err.message;
+      input.select();
+    } finally {
+      buttons.forEach((b) => (b.disabled = false));
+    }
+  }
+  if (session.ticket) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = "관리자로 열기";
+    b.onclick = () => reveal();
+    form.append(b);
+  }
+}
+async function editable(p, copy = false) {
+  const d = fromPost(p, copy);
+  if (!p.meta.lockRev) return d;
+  const data = await readProtected(p);
+  const result = { ...d, ...data, source: false };
+  if (copy) delete result.lockRev;
+  return result;
 }
 function publish() {
   if (!live.title?.trim() && !live.work?.trim())
     throw Error("제목이나 작품명을 입력하세요");
   const m = modal(
     "게시글 발행 설정",
-    `<p>공개 · ${esc(live.title || live.work)}</p><label>카테고리<select id="pubcat">${options(cats, live.category)}</select></label>
+    `<p>${esc(live.title || live.work)}</p>
+${
+  !live.path || live.lockRev
+    ? `<label class="lockOption"><input id="protectedMode" type="checkbox" ${live.locked ? "checked" : ""} ${live.lockRev ? "disabled" : ""}> 비밀번호 보호</label>
+<div id="lockOptions" ${live.locked ? "" : "hidden"}><small>제목, 카테고리, 발행일은 공개돼요. 본문과 새로 첨부한 이미지는 비밀번호로 보호돼요.</small><label>${live.lockRev ? "새 비밀번호 · 비워 두면 기존 비밀번호 유지" : "글 비밀번호"}<input type="password" id="lockPass" autocomplete="new-password" minlength="8" maxlength="128" placeholder="8자 이상"></label><label>비밀번호 확인<input type="password" id="lockCheck" autocomplete="new-password" maxlength="128"></label></div>`
+    : ""
+}<label>카테고리<select id="pubcat">${options(cats, live.category)}</select></label>
  <label>태그<input id="pubtags" value="${esc(live.tags)}"></label><label>발행 시각 · 한국 시간<input id="pubtime" type="datetime-local" max="${kstMinute()}" value="${esc(live.publishedAt)}"></label><small>비워 두면 지금 시각으로 발행합니다. 예약 발행은 지원하지 않아요.</small>
  ${live.cover ? "대표 이미지 지정됨" : "대표 이미지 없음"}　${live.pin ? "상단 고정" : ""}　${live.spoiler ? "스포일러" : ""}
- <p>공개 저장소 이력에 남습니다. 비공개 · 예약 · 댓글 미연결</p>${btn("confirm", "발행하기", "active")}`,
+ <p id="publicNote" ${live.locked ? "hidden" : ""}>공개로 발행한 내용은 저장소 이력에 남습니다.</p>${btn("confirm", "발행하기", "active")}`,
   );
+  const protection = $("#protectedMode", m);
+  if (protection)
+    protection.onchange = () => {
+      live.locked = protection.checked;
+      touch();
+      $('[data-key="locked"]').checked = live.locked;
+      $("#lockOptions", m).hidden = !live.locked;
+      $("#publicNote", m).hidden = live.locked;
+    };
   $('[data-act="confirm"]', m).onclick = async () => {
     if (busy) return;
     const t = $("#pubtime");
     t.max = kstMinute();
     if (!t.reportValidity()) return;
+    let proof;
+    if (live.locked) {
+      const password = $("#lockPass", m).value;
+      if ((!live.lockRev || password) && password.trim().length < 8)
+        return warn(Error("글 비밀번호를 8자 이상 입력해 주세요."));
+      if (password !== $("#lockCheck", m).value)
+        return warn(Error("비밀번호가 서로 달라요."));
+      if (password) proof = await lockProof(password, live.id);
+    }
     live.publishedAt = t.value;
     live.category = $("#pubcat").value;
     live.tags = split($("#pubtags").value).join(", ");
@@ -1645,6 +1803,17 @@ function publish() {
     try {
       await commit({
         ...live,
+        proof,
+        privateFields: live.locked
+          ? Object.fromEntries(
+              [
+                ...Object.keys(fields),
+                ...Object.keys(flags),
+                "type",
+                "rating",
+              ].map((k) => [k, live[k]]),
+            )
+          : undefined,
         date: live.publishedAt ? live.date : undefined,
         action: "save",
       });
@@ -1743,7 +1912,7 @@ async function action(e) {
       )
         return;
       const trash = {
-        ...fromPost(p),
+        ...(await editable(p)),
         id: uid(),
         trash: true,
         saved: Date.now(),
@@ -1751,7 +1920,7 @@ async function action(e) {
       await local("put", trash);
       return commit({ action: "delete", path: p.path, head: c.head });
     }
-    return editor(fromPost(p, a === "copy"));
+    return editor(await editable(p, a === "copy"));
   }
   switch (a) {
     case "start": {
@@ -2011,6 +2180,7 @@ async function init() {
   }
   if (current && $("#info")) {
     shelf();
+    if (current.meta.lockRev) protectedPage(current);
     if (
       current.meta.work ||
       current.meta.line ||

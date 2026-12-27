@@ -16,6 +16,7 @@ const env = {
   OWNER_ID: "86244674",
   REPO: "cherry-kiwi/cherry-kiwi.github.io",
   DB: {
+    batch: async (statements) => statements.map((stmt) => stmt.run()),
     prepare: (sql) => ({
       bind: (...args) => ({
         all: () => ({ results: db.prepare(sql).all(...args) }),
@@ -108,6 +109,7 @@ const reason = (await rejected.json()).error;
 assert.match(reason, /승인 코드/);
 assert.doesNotMatch(reason, /세션|must not leak/);
 assert.equal(db.prepare("SELECT count(*) AS n FROM sessions").get().n, 0);
+db.exec(fs.readFileSync("_studio/locked.sql", "utf8"));
 db.exec(fs.readFileSync("_studio/guestbook.sql", "utf8"));
 const note = { nickname: "테스트", message: "<test>" };
 assert.equal((await api("guestbook/admin")).status, 401);
@@ -129,6 +131,51 @@ role = 2;
 assert.equal((await api("drafts/list")).status, 403);
 assert.equal((await api("commit")).status, 403);
 role = 86244674;
+{
+  const locked = {
+    id: crypto.randomUUID(),
+    locked: true,
+    proof: "a".repeat(64),
+    action: "save",
+    category: "게임",
+    type: "게임",
+    title: "잠긴 글",
+    body: "hidden-body",
+    tags: "hidden-tag",
+    files: { "private.gif": "hidden-file" },
+    head: c.head,
+  };
+  const out = changes(c, { ...locked, lockRev: crypto.randomUUID() });
+  assert.equal(out.additions.length, 1);
+  const raw = Buffer.from(out.additions[0].contents, "base64").toString();
+  assert.doesNotMatch(raw, /hidden-|private.gif|aaaaaa/);
+  assert.equal((await api("commit", locked)).status, 200);
+  const { rev } = db.prepare("SELECT rev FROM locked_posts").get();
+  const old = id;
+  id = "";
+  assert.equal((await api("locked/owner", { rev })).status, 401);
+  assert.equal(
+    (await api("locked/part", { seq: 0, token: "wrong" })).status,
+    404,
+  );
+  assert.equal(
+    (await api("locked/open", { rev, proof: "b".repeat(64) })).status,
+    400,
+  );
+  const opened = await call("/locked/open", { rev, proof: locked.proof });
+  assert.equal(
+    JSON.parse(
+      (await call("/locked/part", { token: opened.token, seq: 0 })).data,
+    ).body,
+    locked.body,
+  );
+  id = old;
+  assert.equal((await api("locked/owner", { rev })).status, 200);
+  commits--;
+  console.log(
+    "PASS protected publish, private media, visitor and owner access",
+  );
+}
 const draft = {
   id: crypto.randomUUID(),
   action: "save",

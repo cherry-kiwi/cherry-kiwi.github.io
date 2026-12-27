@@ -7,10 +7,12 @@ const c = JSON.parse(fs.readFileSync("_site/catalog.json"));
 const p = c.posts[0],
   decode = (x) => Buffer.from(x.contents, "base64").toString();
 const names = flat(
-  tree([
-    ...split(c.settings.categories),
-    ...new Set(c.posts.map((x) => x.category)),
-  ]),
+  tree(
+    new Set([
+      ...split(c.settings.categories),
+      ...new Set(c.posts.map((x) => x.category)),
+    ]),
+  ),
 ).map(([k]) => k);
 const target = "새 분류" + sep + "하위";
 const change = {
