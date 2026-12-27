@@ -38,11 +38,47 @@ export function changes(c, d) {
     deletions = [],
     add = (path, text) => additions.push({ path, contents: encode(text) });
   const before = c.posts.find((x) => x.path === d.path);
-  if (d.action === "classify") {
+  const map = { ...c.settings.categoryMap };
+  const saveTree = (categories) =>
+    add(
+      "_data/archive.json",
+      JSON.stringify({ ...c.settings, categories, categoryMap: map }, null, 2),
+    );
+  if (d.action === "tree") {
+    const names = d.names;
+    check(
+      Array.isArray(names) && names.length && names.length < 301,
+      "카테고리는 1~300개까지 사용할 수 있어요",
+    );
+    const valid = new Set();
+    for (const key of names) {
+      const parts = safeText(key).split(" › ");
+      check(
+        parts.length <= 2 &&
+          parts.every(
+            (x) =>
+              x && x === x.trim() && x.length <= 50 && !/[,，›\r\n]/.test(x),
+          ) &&
+          !valid.has(key) &&
+          (parts.length === 1 || valid.has(parts[0])),
+        "중복되거나 잘못된 분류입니다",
+      );
+      valid.add(key);
+    }
+    const moves = new Map(d.moves);
+    for (const p of c.posts) {
+      const dest = moves.get(p.category);
+      check(valid.has(dest), "옮길 분류를 확인하세요");
+      if (dest === ([p.meta.categories].flat()[0] || "기타"))
+        delete map[p.path];
+      else map[p.path] = dest;
+    }
+    saveTree(safeText(names.join(",")));
+  } else if (d.action === "classify") {
     const dest = safeText(d.dest.trim()),
       old = safeText(d.old);
     check(
-      dest && !dest.includes(",") && ["tags", "categories"].includes(d.key),
+      dest && !dest.includes(",") && ["categories", "tags"].includes(d.key),
     );
     const tags = d.key === "tags",
       settings = { ...c.settings };
@@ -52,6 +88,7 @@ export function changes(c, d) {
       if (!list.includes(old) || (d.paths && !d.paths.includes(p.path)))
         continue;
       check(postPath.test(p.path));
+      if (!tags && settings.categoryMap) delete settings.categoryMap[p.path];
       const meta = {
         ...p.meta,
         permalink: p.url,
@@ -88,10 +125,16 @@ export function changes(c, d) {
   } else if (d.action === "delete") {
     check(before && postPath.test(d.path));
     deletions.push({ path: d.path });
+    if (map[d.path]) {
+      delete map[d.path];
+      saveTree(c.settings.categories);
+    }
   } else if (d.action === "settings") {
-    const s = {};
+    const s = { categoryMap: map };
     for (let k of Object.keys(prefs)) {
-      const v = safeText(String(d.settings[k] ?? ""));
+      const v = safeText(
+        String((k === "categories" ? c.settings[k] : d.settings[k]) ?? ""),
+      );
       s[k] = mediaKeys.includes(k) ? asset(v) : v;
     }
     check(s.name && s.nick && /^#[a-f0-9]{6}$/i.test(s.accent));
@@ -128,7 +171,28 @@ export function changes(c, d) {
     m.rating = Number(d.rating || 0);
     check(Number.isInteger(m.rating * 2) && m.rating >= 0 && m.rating <= 5);
     m.cover = asset(d.cover);
-    m.date = m.date || d.date || kst();
+    if (map[path]) {
+      delete map[path];
+      saveTree(c.settings.categories);
+    }
+    if (d.publishedAt) {
+      const value = safeText(d.publishedAt),
+        dt = new Date(value + ":00+09:00");
+      check(
+        /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value) &&
+          Number.isFinite(+dt) &&
+          new Date(+dt + 32400000).toISOString().slice(0, 16) === value &&
+          +dt <= Date.now(),
+        "한국 시간으로 현재 또는 과거 시각을 입력하세요",
+      );
+      m.date = value.replace("T", " ") + ":00 +0900";
+    } else
+      m.date =
+        (d.publishedAt === "" ? null : m.date || d.date) ||
+        new Date(Date.now() + 32400000)
+          .toISOString()
+          .slice(0, 19)
+          .replace("T", " ") + " +0900";
     if (/^\d{4}-\d\d-\d\d$/.test(m.date)) m.date += " 00:00:00 +0900";
     check(
       /^\d{4}-\d\d-\d\d/.test(m.date) &&

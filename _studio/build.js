@@ -99,7 +99,7 @@ for (const p of catalog.posts) {
     meta,
     body,
     thumb: catalog.images.includes(small) ? small : cover,
-    category: [meta.categories].flat()[0] || "기타",
+    category: catalog.settings.categoryMap?.[p.path] || [meta.categories].flat()[0] || "기타",
   });
 }
 write("_site/catalog.json", JSON.stringify(catalog));

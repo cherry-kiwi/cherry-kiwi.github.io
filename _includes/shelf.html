@@ -1,6 +1,5 @@
-{% assign s = site.data.archive %}
-{% if page.layout == 'home' %}<div class="hero"><img src="{{s.banner|default:'/assets/room.png'|escape}}" alt="달빛 아래 고양이와 만화책을 읽는 밤"><span>✦　{{s.nick|upcase|escape}}'S ROOM　 /　01</span></div>{% endif %}
-<div class="shelves"><section><div class="profile"><b>PROFILE　✦</b><img id="avatar" src="{{s.avatar|default:'/assets/room.png'|escape}}" alt=""><h3>{{s.nick|escape}}</h3><p>{{s.intro|escape|newline_to_br}}</p><small>{{s.status|escape}}</small></div><div id="cats"></div></section>
-<div class="wide"><div id="notice"></div><div class="row"><h2 id="heading">최근 기록</h2><input id="search" type="search" placeholder="제목, 작품, 태그 검색" aria-label="기록 검색"></div>
-<div id="filters" class="row"></div><div id="cards"></div><div id="pages"></div></div></div>
-
+{% assign s=site.data.archive %}
+{% if page.layout == 'home' %}
+{% if s.banner and s.banner != '' %}<div class="hero"><img src="{{s.banner|escape}}" alt=""></div>{% else %}
+<div class="sliceDemo v9 diaryCover"><div class="inkFrame inkFace"><div></div></div><div class="inkFrame inkBook"><div></div></div><div class="sliceType"><div><span>✿　{{s.nick|escape|upcase}}　✿</span><strong>{{s.name|escape}}</strong><i>Taste Archive</i></div></div></div>{% endif %}{% endif %}
+<div class="shelves">{% include folders.html %}<div class="wide"><div id="notice"></div><div class="row heading"><h2 id="heading">최근 기록</h2><div id="filters"></div></div><div id="cards"></div><div id="pages"></div></div></div>

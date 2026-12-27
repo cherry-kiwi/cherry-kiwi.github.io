@@ -1,3 +1,4 @@
+import { tree, flat, sep, folderManager } from "./folders.js";
 import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
 import { marked } from "marked";
@@ -142,112 +143,211 @@ function info(d) {
    ["best", "again", "favorite"].filter((k) => d[k]),
    (k) => "♥ " + flags[k] + " ",
  )}</small>
- <p>${join(split(d.tags), (x) => `<a href="/tags/?tag=${encodeURIComponent(x)}">#${esc(x)}</a> `)}</p></div></div>`;
+</div></div>`;
 }
 function shelf() {
-  let cat = "",
-    tag = new URLSearchParams(location.search).get("tag") || "",
-    page = 1,
-    list = document.body.dataset.layout === "blog",
-    works = false;
+  const params = new URLSearchParams(location.search),
+    tagPage = document.body.dataset.layout === "tags";
+  let cat = current?.category || params.get("cat") || "",
+    tag = params.get("tag") || "",
+    page = Math.max(1, Number(params.get("p")) || 1),
+    list =
+      params.get("view") === "list" || document.body.dataset.layout === "blog",
+    reverse = params.has("old");
+  const search = $("#search"),
+    root = (x) => x.split(sep)[0],
+    match = (x, p) => !x || x === p.category || root(p.category) === x;
+  search.value = params.get("q") || "";
+  const url = (x) => "/?cat=" + encodeURIComponent(x);
+  const folders = tree(cats);
+  const link = (x) =>
+    '<a href="' +
+    url(x) +
+    '" class="' +
+    (cat === x ? "active" : "") +
+    '">' +
+    esc(x || "전체") +
+    " <small>" +
+    posts.filter((p) => match(x, p)).length +
+    "</small></a>";
+  $("#cats").innerHTML =
+    '<h4>카테고리</h4><div class="roots">' +
+    link("") +
+    join(
+      folders,
+      (g) =>
+        '<div class="group">' +
+        link(g.name) +
+        (g.kids.length
+          ? '<button aria-label="' +
+            esc(g.name) +
+            ' 펼치기" aria-expanded="' +
+            (root(cat) === g.name) +
+            '">⌄</button><div class="children">' +
+            join(g.kids, (k) =>
+              link(g.name + sep + k.name).replace(
+                ">" + esc(g.name + sep + k.name) + " ",
+                ">" + esc(k.name) + " ",
+              ),
+            ) +
+            "</div>"
+          : "") +
+        "</div>",
+    ) +
+    "</div>";
+  $("#cats").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const open = b.getAttribute("aria-expanded") === "true";
+    all("#cats button").forEach((x) =>
+      x.setAttribute("aria-expanded", "false"),
+    );
+    b.setAttribute("aria-expanded", String(!open));
+  };
+  if (current) {
+    $("#crumb").innerHTML = cat
+      .split(sep)
+      .map(
+        (name, i) =>
+          '<a href="' + url(i ? cat : name) + '">' + esc(name) + "</a>",
+      )
+      .join(" › ");
+    $("#postTags").innerHTML = join(
+      split(current.meta.tags),
+      (x) =>
+        '<a href="/tags/?tag=' +
+        encodeURIComponent(x) +
+        '"># ' +
+        esc(x) +
+        "</a> ",
+    );
+    if (
+      document.referrer.startsWith(location.origin + "/") &&
+      history.length > 1
+    )
+      $("#back").onclick = (e) => {
+        e.preventDefault();
+        history.back();
+      };
+    search.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing)
+        go("/?q=" + encodeURIComponent(search.value));
+    };
+    return;
+  }
   $("#notice").innerHTML = join(
     ["notice", "current", "playing", "recommended"].filter((k) => s[k]),
-    (k) => `<p><b>${prefs[k]}</b>　${esc(s[k])}</p>`,
+    (k) => "<p>" + esc(s[k]) + "</p>",
   );
-  const draw = () => {
-    const q = $("#search").value.toLowerCase();
-    let rows = posts
-      .filter(
-        (p) =>
-          (!cat || p.category === cat) &&
-          (!tag || split(p.meta.tags).includes(tag)) &&
-          JSON.stringify([p.meta, p.body]).toLowerCase().includes(q) &&
-          (!works || p.meta.work || p.thumb),
-      )
-      .sort((a, b) => Number(!!b.meta.pin) - Number(!!a.meta.pin));
-    if (works)
-      rows = rows.filter(
-        (p, i) =>
-          !p.meta.work ||
-          rows.findIndex((x) => x.meta.work === p.meta.work) === i,
-      );
-    $("#cats").innerHTML =
-      "<h4>▤　카테고리</h4>" +
-      join(["", ...cats], (x) =>
-        btn(
-          "cat:" + x,
-          (x || "전체 기록") +
-            "　" +
-            posts.filter((p) => !x || p.category === x).length,
-          x === cat ? "active" : "",
-        ),
-      );
-    $("#heading").textContent =
-      "✦ " +
-      (tag
-        ? "#" + tag
-        : cat || (works ? "작품 보관함" : list ? "기록 목록" : "최근 기록")) +
-      "　" +
-      rows.length;
-    $("#filters").innerHTML =
-      btn("grid", "▦ 갤러리", !list && !works ? "active" : "") +
-      btn("works", "작품 표지", works ? "active" : "") +
-      btn("list", "☰ 목록", list ? "active" : "") +
-      btn("random", "⤨ 랜덤 기록") +
-      (document.body.dataset.layout === "tags"
-        ? "<div>" +
-          join(tags, (x) =>
-            btn(
-              "tag:" + x,
-              "#" +
-                x +
-                " " +
-                posts.filter((p) => split(p.meta.tags).includes(x)).length,
-              x === tag ? "active" : "",
-            ),
-          ) +
-          "</div>"
-        : "");
-    $("#cards").className = list ? "list" : works ? "covers" : "grid";
-    $("#cards").innerHTML =
-      join(
-        rows.slice((page - 1) * s.limit, page * s.limit),
-        (p) =>
-          `<a href="${esc(p.url)}" class="card"><div class="pic">${p.thumb && !p.meta.spoiler ? `<img loading="lazy" src="${esc(p.thumb)}" alt="">` : p.meta.spoiler ? "스포일러" : "✦"}<em>${esc(p.category)}</em></div><small>${p.meta.pin ? "◆ " : ""}${p.date.replaceAll("-", ".")}　${rating(p.meta.rating)}</small><strong>${esc((works && p.meta.work) || p.meta.title)}</strong>${esc(p.meta.line)}</a>`,
-      ) || "<p>아직 기록이 없습니다.</p>";
-    $("#pages").innerHTML = join(
-      Array.from({ length: Math.ceil(rows.length / s.limit) }, (_, i) => i + 1),
-      (n) => btn("page:" + n, n, n === page ? "active" : ""),
+  function draw() {
+    const q = search.value.trim().toLowerCase();
+    const u = new URL(location.href);
+    for (const [k, v] of Object.entries({
+      q: search.value,
+      p: page > 1 ? page : "",
+      view: list ? "list" : "",
+      old: reverse ? "1" : "",
+    }))
+      if (v) u.searchParams.set(k, v);
+      else u.searchParams.delete(k);
+    history.replaceState(null, "", u);
+    const heading = (t, n) =>
+      ($("#heading").innerHTML = esc(t) + " <em>" + n + "</em>");
+    if (tagPage && !tag) {
+      search.placeholder = "태그 검색";
+      const visible = tags
+        .filter((t) => t.toLowerCase().includes(q))
+        .sort((a, b) => a.localeCompare(b, "ko"));
+      heading("태그", visible.length);
+      $("#cards").className = "cloudTags";
+      $("#cards").innerHTML =
+        join(
+          visible,
+          (t) =>
+            '<a href="?tag=' + encodeURIComponent(t) + '"># ' + esc(t) + "</a>",
+        ) || "태그가 없어요.";
+      return;
+    }
+    let rows = posts.filter(
+      (p) =>
+        match(cat, p) &&
+        (!tag || split(p.meta.tags).includes(tag)) &&
+        JSON.stringify([p.meta, p.body, p.category]).toLowerCase().includes(q),
     );
-  };
-  $("#search").oninput = () => {
+    if (reverse) rows.reverse();
+    rows.sort((a, b) => Number(!!b.meta.pin) - Number(!!a.meta.pin));
+    heading(
+      tag ? "#" + tag : cat || (q ? "검색 결과" : "최근 기록"),
+      rows.length,
+    );
+    $("#filters").innerHTML =
+      (tag ? '<a href="/tags/">전체 태그</a>' : "") +
+      btn("order", reverse ? "오래된순 ⌄" : "최신순 ⌄") +
+      '<button data-act="toggle" aria-label="' +
+      (list ? "갤러리" : "목록") +
+      '">' +
+      (list ? "▦" : "☷") +
+      "</button>";
+    const total = Math.ceil(rows.length / s.limit);
+    page = Math.min(page, total || 1);
+    $("#cards").className = list ? "list" : "grid";
+    $("#cards").innerHTML =
+      join(rows.slice((page - 1) * s.limit, page * s.limit), (p) => {
+        const n = posts.indexOf(p) % 4;
+        const art = p.meta.spoiler
+          ? "스포일러"
+          : p.thumb
+            ? '<img loading="lazy" src="' + esc(p.thumb) + '" alt="">'
+            : '<div class="inkFrame"><div style="background-image:url(/assets/diary2.png);background-position:' +
+              (n % 2 ? 99 : 1) +
+              "% " +
+              (n > 1 ? 99 : 1) +
+              '%"></div></div>';
+        return (
+          '<a class="card" href="' +
+          esc(p.url) +
+          '"><div class="pic">' +
+          art +
+          '</div><div class="copy"><div><em>' +
+          esc(p.category.split(sep).at(-1)) +
+          "</em><small>" +
+          p.date.replaceAll("-", ".") +
+          "</small></div><strong>" +
+          (p.meta.pin ? "◆ " : "") +
+          esc(p.meta.title) +
+          "</strong>" +
+          rating(p.meta.rating) +
+          "</div></a>"
+        );
+      }) || "<p>아직 기록이 없습니다.</p>";
+    $("#pages").innerHTML =
+      total > 1
+        ? join(
+            Array.from({ length: total }, (_, i) => i + 1),
+            (n) => btn("pg:" + n, n, n === page ? "active" : ""),
+          )
+        : "";
+  }
+  search.oninput = () => {
     page = 1;
     draw();
   };
-  $(".shelves").onclick = (e) => {
+  $(".wide").onclick = (e) => {
     const a = e.target.dataset.act;
     if (!a) return;
-    const v = a.slice(a.indexOf(":") + 1);
-    page = 1;
-    if (a.startsWith("cat:")) {
-      cat = v;
-      tag = "";
-    }
-    if (a.startsWith("tag:")) tag = tag === v ? "" : v;
-    if (a.startsWith("page:")) {
-      page = +v;
+    if (a === "order") {
+      reverse = !reverse;
+      page = 1;
+    } else if (a === "toggle") list = !list;
+    else if (a.startsWith("pg:")) {
+      page = +a.slice(3);
       $("#heading").scrollIntoView();
-    }
-    if (["works", "grid", "list"].includes(a)) {
-      works = a === "works";
-      list = a === "list";
-    }
-    if (a === "random" && posts.length)
-      go(posts[Math.floor(Math.random() * posts.length)].url);
+    } else return;
     draw();
   };
   draw();
 }
+
 function openDB() {
   return new Promise((resolve, reject) => {
     const r = indexedDB.open("taste-archive", 1);
@@ -285,15 +385,28 @@ const nav = [
   ["works", "작품 관리"],
   ["stats", "감상 통계"],
   ["music", "BGM"],
-  ["taxonomy", "분류 관리"],
+  ["folders", "카테고리 관리"],
+  ["taxonomy", "태그 관리"],
   ["media", "이미지 보관함"],
   ["settings", "꾸미기 · 설정"],
   ["backup", "백업"],
 ];
 function panel(title, html) {
+  document.body.classList.remove("writing");
   clearInterval(autosave);
   live = null;
-  admin.innerHTML = `<div class="row bar">${join(nav, ([a, l]) => btn(a, l, l === title ? "active" : ""))}</div><h2>${esc(title)}</h2>${html}`;
+  admin.innerHTML = `<div class="row bar">${join(
+    nav.filter(([k]) =>
+      ["dash", "new", "folders", "draft", "media", "posts"].includes(k),
+    ),
+    ([a, l]) => btn(a, l, l === title ? "active" : ""),
+  )}<details class="more"><summary>더보기</summary>${join(
+    nav.filter(
+      ([k]) =>
+        !["dash", "new", "folders", "draft", "media", "posts"].includes(k),
+    ),
+    ([a, l]) => btn(a, l),
+  )}${btn("logout", "로그아웃")}</details></div>${title === "대시보드" ? "" : "<h2>" + esc(title) + "</h2>"}${html}`;
 }
 function row(p) {
   const i = posts.indexOf(p);
@@ -355,28 +468,54 @@ async function view(a) {
     pending = drafts.filter((d) => !d.trash),
     works = posts.filter((p) => p.meta.work);
   const title = nav.find((x) => x[0] === a)?.[1];
+  if (a === "folders") {
+    panel(title, "");
+    return folderManager({
+      admin,
+      cats,
+      posts,
+      esc,
+      modal,
+      changed: () => (dirty = true),
+      save: (data) =>
+        commit({ ...data, head: c.head, action: "tree" }).catch(warn),
+    });
+  }
   if (a === "dash") {
-    const stats = [
-      ["공개", posts.length],
-      ["기기 초안", pending.length],
-      [
-        "이번 달",
-        posts.filter((x) => x.date.startsWith(day().slice(0, 7))).length,
-      ],
-      ["감상 중", works.filter((x) => x.meta.state === "감상 중").length],
-    ];
+    const recent = pending.sort((a, b) => b.saved - a.saved)[0];
     panel(
       title,
-      `<div class="stats">${join(stats, ([l, n]) => `<div>${l}<h2>${n}</h2></div>`)}</div><p>최근 배포　<a id="deploy">확인 중</a></p><h3>최근 작성</h3>${join(posts.slice(0, 5), row)}<h3>최근 수정</h3>${join(
-        posts
-          .filter((x) => x.meta.updated)
-          .sort((x, y) => y.meta.updated.localeCompare(x.meta.updated))
-          .slice(0, 4),
-        row,
-      )}<h3>최근 감상</h3>${join(works.sort((x, y) => String(y.meta.finished || y.date).localeCompare(x.meta.finished || x.date)).slice(0, 4), row)}<h3>감상 중</h3>${join(
-        works.filter((x) => x.meta.state === "감상 중"),
-        row,
-      )}${join(types, (t) => t + " " + works.filter((p) => p.meta.type === t).length + "　")}<p>비공개 · 예약 발행은 지원하지 않습니다.</p>`,
+      '<div class="dashIntro"><div class="inkFrame portrait"><div></div></div><h2>' +
+        esc(s.nick) +
+        "의 보관함</h2></div>" +
+        (recent
+          ? '<div class="resume"><strong>' +
+            esc(recent.title || recent.work || recent.type) +
+            "</strong>" +
+            btn("resume:" + recent.id, "이어서 쓰기", "active") +
+            "</div>"
+          : "") +
+        '<section class="recent"><div class="row"><h3>최근 작성한 글</h3>' +
+        btn("posts", "전체 보기 →") +
+        "</div>" +
+        join(
+          posts.slice(0, 5),
+          (p) =>
+            '<a class="recentItem" href="' +
+            esc(p.url) +
+            '">' +
+            (p.thumb && !p.meta.spoiler
+              ? '<img src="' + esc(p.thumb) + '" alt="">'
+              : "") +
+            "<div>" +
+            esc(p.meta.title) +
+            "<small>" +
+            esc(p.category) +
+            " · " +
+            p.date +
+            "</small></div></a>",
+        ) +
+        '</section><p>최근 배포　<a id="deploy">확인 중</a></p>',
     );
     status();
   } else if (a === "new")
@@ -554,6 +693,7 @@ function fromPost(p, copy = false) {
     path: copy ? "" : p.path,
     url: copy ? "" : p.url,
     date: copy ? day() : p.date,
+    publishedAt: copy ? "" : kstMinute(Date.parse(m.date || p.date)),
     head: c.head,
     body: p.body,
     baseBody: p.body,
@@ -602,7 +742,19 @@ const tools = [
 let range,
   chosen,
   version = 0;
+function kstMinute(ms = Date.now()) {
+  return new Date(ms + 32400000).toISOString().slice(0, 16);
+}
 function editor(d) {
+  if (!cats.includes(d.category)) {
+    d.category = posts.find((p) => p.path === d.path)?.category || cats[0];
+    alert("기존 분류가 변경됐어요. 발행 전에 카테고리를 확인해 주세요.");
+  }
+  if (d.path && d.publishedAt === undefined) {
+    const p = posts.find((p) => p.path === d.path);
+    if (p) d.publishedAt = kstMinute(Date.parse(p.meta.date || p.date));
+  }
+  document.body.classList.add("writing");
   live = d;
   dirty = false;
   range = null;
@@ -611,21 +763,20 @@ function editor(d) {
   const f = (k, l) =>
     `<label>${l}<input data-key="${k}" value="${esc(d[k])}" type="${["started", "finished"].includes(k) ? "date" : "text"}" ${k === "work" ? 'list="worklist"' : ""}></label>`;
   admin.innerHTML = `<div class="bar row">${btn("dash", "← 관리")}<small id="saved">${cloud && d.cloudRev && !d.unsynced ? "동기화된 초안" : "이 기기 초안"}</small>${btn("save", "임시저장")}${btn("preview", "미리보기")}${btn("publish", "발행", "active")}</div>
- <div id="form"><div class="row"><select aria-label="카테고리" data-key="category">${options(uniq([d.category, ...cats]), d.category)}</select><select aria-label="유형" data-key="type">${options(types, d.type)}</select>${btn("mode", d.source ? "기본 모드" : "Markdown 모드")}${btn("cover", "대표 이미지")}${btn("clearCover", "표지 해제")}<img id="cover" width="50" alt=""></div>
- <input class="title" data-key="title" placeholder="제목을 입력하세요" value="${esc(d.title)}">
- <details ${!d.path ? "open" : ""}><summary>작품 정보　·　${esc(d.type)}</summary><div class="fields">
+ <div id="form"><section class="preferences"><h3>기록 설정</h3><label>발행 시각 · 한국 시간<input type="datetime-local" data-key="publishedAt" max="${kstMinute()}" value="${esc(d.publishedAt)}"></label><small>비워 두면 발행할 때의 현재 시각을 사용해요.</small><div class="row"><label>카테고리<select aria-label="카테고리" data-key="category">${options(cats, d.category)}</select></label><label>글 유형<select aria-label="유형" data-key="type">${options(types, d.type)}</select></label>${btn("cover", "대표 이미지")}${btn("clearCover", "표지 해제")}<img id="cover" width="50" alt=""></div>
+ <details><summary>작품 정보　·　${esc(d.type)}</summary><div class="fields">
  ${join(Object.entries(fields), ([k, l]) => (k === "state" ? `<label>감상 상태<select data-key="state">${options(["", "감상 완료", "감상 중", "감상 예정"], d.state)}</select></label>` : f(k, l)))}
  </div><datalist id="worklist">${options(uniq(posts.map((x) => x.meta.work)))}</datalist>
- <div class="row"><div id="stars">${join([1, 2, 3, 4, 5], (n) => btn("star:" + n, "★"))}</div><b id="score"></b>${btn("star:0", "별점 없음")}
- ${join(Object.entries(flags), ([k, l]) => `<label><input type="checkbox" data-key="${k}" ${d[k] ? "checked" : ""}> ${l}</label>`)}</div></details>
- <div class="row"><input type="file" id="files" multiple accept="image/png,image/jpeg,image/gif,image/webp" hidden>${btn("upload", "＋ 이미지")}${btn("library", "보관함")}<label><input type="checkbox" id="original"> 원본 보존</label><small id="progress"></small></div>
+ </details><div class="row"><div id="stars">${join([1, 2, 3, 4, 5], (n) => btn("star:" + n, "★"))}</div><b id="score"></b>${btn("star:0", "별점 없음")}
+ ${join(Object.entries(flags), ([k, l]) => `<label><input type="checkbox" data-key="${k}" ${d[k] ? "checked" : ""}> ${l}</label>`)}</div>
+ </section><section class="paper"><input class="title" data-key="title" placeholder="제목을 입력하세요" value="${esc(d.title)}"><div class="row">${btn("mode", d.source ? "기본 모드" : "Markdown 모드")}<input type="file" id="files" multiple accept="image/png,image/jpeg,image/gif,image/webp" hidden>${btn("upload", "＋ 이미지")}${btn("library", "보관함")}<label><input type="checkbox" id="original"> 원본 보존</label><small id="progress"></small></div>
  <details id="toolbar" ${innerWidth > 650 ? "open" : ""}><summary>서식 도구</summary>
  <select id="block">${options(["P", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "PRE"])}</select><select id="fontSize">${options(["크기", 1, 2, 3, 4, 5, 6, 7])}</select>
  ${join(Object.entries(commands), ([k, l]) => btn("cmd:" + k, l))}
  글자<input type="color" id="foreColor"> 형광펜<input type="color" id="hiliteColor" value="#ffec99">${join(tools, (k) => btn("tool:" + k, k))}</details>
  <div id="rich" class="prose" contenteditable="true" data-help="내용을 입력하세요. 이미지를 끌어 놓거나 Ctrl + V로 붙여넣으세요."></div>
  <textarea id="md" placeholder="Markdown · HTML 원문"></textarea>
- <input data-key="tags" list="taglist" placeholder="태그를 쉼표로 구분하세요" value="${esc(d.tags)}"><datalist id="taglist">${options(tags)}</datalist></div>`;
+ <input data-key="tags" list="taglist" placeholder="태그를 쉼표로 구분하세요" value="${esc(d.tags)}"><datalist id="taglist">${options(tags)}</datalist></section></div>`;
   const rich = $("#rich"),
     md = $("#md");
   function remember() {
@@ -648,6 +799,7 @@ function editor(d) {
       k = el.dataset.key;
     if (k) {
       d[k] = el.type === "checkbox" ? el.checked : el.value;
+      if (k === "publishedAt") delete d.date;
       if (k === "type") visibility();
       if (k === "work") {
         const match = posts.find((p) => p.meta.work === d.work);
@@ -1030,22 +1182,22 @@ function settings(a) {
     id = uid();
   const tax = a === "taxonomy";
   panel(
-    tax ? "분류 관리" : "꾸미기 · 설정",
+    tax ? "태그 관리" : "꾸미기 · 설정",
     `<div class="fields">${join(
       Object.entries(prefs).filter(
-        ([k]) => tax === ["tags", "categories"].includes(k),
+        ([k]) => k !== "categories" && tax === (k === "tags"),
       ),
       ([k, l]) =>
         `<label>${l}<textarea data-pref="${k}">${esc(config[k] ?? "")}</textarea>${mediaKeys.includes(k) ? `<input type="file" accept="image/*" data-photo="${k}">` : ""}</label>`,
     )}</div>
- ${tax ? join(cats, (x) => `<p>${esc(x)} · ${posts.filter((p) => p.category === x).length}</p>`) + join(tags, (x) => esc(x) + " " + posts.filter((p) => split(p.meta.tags).includes(x)).length + "　") : ""}
+ ${tax ? join(tags, (x) => esc(x) + " " + posts.filter((p) => split(p.meta.tags).includes(x)).length + "　") : ""}
  <div class="row">${btn("sample", "미리보기")}${btn("apply", "변경 저장", "active")}</div>`,
   );
   if (tax) {
     const box = document.createElement("section");
     admin.append(box);
     box.innerHTML =
-      '<h3>분류 변경 · 통합</h3><select id="kind"><option value="categories">카테고리</option><option value="tags">태그</option></select> <select id="old"></select> <input id="dest" placeholder="변경하거나 합칠 이름">' +
+      '<h3>분류 변경 · 통합</h3><select id="kind"><option value="tags">태그</option></select> <select id="old"></select> <input id="dest" placeholder="변경하거나 합칠 이름">' +
       btn("move", "선택한 글 이동") +
       '<div id="bulk"></div>';
     const show = () => {
@@ -1135,20 +1287,28 @@ function publish() {
     throw Error("제목이나 작품명을 입력하세요");
   const m = modal(
     "게시글 발행 설정",
-    `<p>공개 · ${esc(live.title || live.work)}</p><label>카테고리<select id="pubcat">${options(uniq([live.category, ...cats]), live.category)}</select></label>
- <label>태그<input id="pubtags" value="${esc(live.tags)}"></label><p>발행일 · 한국 시간 ${esc(live.date || day())}</p>
+    `<p>공개 · ${esc(live.title || live.work)}</p><label>카테고리<select id="pubcat">${options(cats, live.category)}</select></label>
+ <label>태그<input id="pubtags" value="${esc(live.tags)}"></label><label>발행 시각 · 한국 시간<input id="pubtime" type="datetime-local" max="${kstMinute()}" value="${esc(live.publishedAt)}"></label><small>비워 두면 지금 시각으로 발행합니다. 예약 발행은 지원하지 않아요.</small>
  ${live.cover ? "대표 이미지 지정됨" : "대표 이미지 없음"}　${live.pin ? "상단 고정" : ""}　${live.spoiler ? "스포일러" : ""}
  <p>공개 저장소 이력에 남습니다. 비공개 · 예약 · 댓글 미연결</p>${btn("confirm", "발행하기", "active")}`,
   );
   $('[data-act="confirm"]', m).onclick = async () => {
     if (busy) return;
+    const t = $("#pubtime");
+    t.max = kstMinute();
+    if (!t.reportValidity()) return;
+    live.publishedAt = t.value;
     live.category = $("#pubcat").value;
     live.tags = split($("#pubtags").value).join(", ");
-    for (const k of ["category", "tags"])
+    for (const k of ["category", "tags", "publishedAt"])
       $('[data-key="' + k + '"]').value = live[k];
     m.close();
     try {
-      await commit({ ...live, action: "save" });
+      await commit({
+        ...live,
+        date: live.publishedAt ? live.date : undefined,
+        action: "save",
+      });
     } catch (e) {
       warn(e);
     }
@@ -1253,7 +1413,7 @@ async function action(e) {
     case "start":
       return editor({
         type: v,
-        category: v,
+        category: cats.includes(v) ? v : cats[0],
         id: uid(),
         head: c.head,
         files: {},
@@ -1452,7 +1612,17 @@ async function init() {
     player().catch(() => {});
   }
   if (current && $("#info")) {
-    $("#info").innerHTML = info(current.meta);
+    shelf();
+    if (
+      current.meta.work ||
+      current.meta.line ||
+      current.meta.rating ||
+      Object.keys(fields).some((k) => current.meta[k]) ||
+      current.meta.favorite ||
+      current.meta.best ||
+      current.meta.again
+    )
+      $("#info").innerHTML = info(current.meta);
     $("#related").innerHTML = join(
       posts.filter(
         (p) =>
@@ -1466,6 +1636,8 @@ async function init() {
   let error = "";
   try {
     const q = new URLSearchParams(location.search);
+    if (admin && ["#new", "#draft", "#folders"].includes(location.hash))
+      session.afterLogin = location.hash;
     if (admin && q.has("code")) {
       history.replaceState({}, "", "/admin/");
       if (!session.state || q.get("state") !== session.state)
@@ -1487,10 +1659,10 @@ async function init() {
   }
   if (!session.ticket) {
     if (admin)
-      admin.innerHTML = `<section class="signin"><img src="/assets/drawer.svg" width="68"><h2>${esc(s.name)} 관리</h2><p>${esc(error || (api === "/lab" ? "체험판 실행 창에 표시된 전용 주소로 접속하세요." : api ? "등록된 운영자만 로그인할 수 있습니다." : "GitHub 인증 서버 연결 전입니다. AUTH_SETUP.md를 확인하세요."))}</p>${api && api !== "/lab" ? btn("login", "GitHub 로그인", "active") : ""}</section>`;
+      admin.innerHTML = `<section class="signin"><img src="/assets/cherry.svg" width="68"><h2>${esc(s.name)} 관리</h2><p>${esc(error || (api === "/lab" ? "체험판 실행 창에 표시된 전용 주소로 접속하세요." : api ? "등록된 운영자만 로그인할 수 있습니다." : "GitHub 인증 서버 연결 전입니다. AUTH_SETUP.md를 확인하세요."))}</p>${api && api !== "/lab" ? btn("login", "GitHub 로그인", "active") : ""}</section>`;
     return;
   }
-  $("#login").textContent = "관리 ↗";
+  $("#login").textContent = "관리";
   $("#quick").innerHTML =
     btn("new", "글쓰기") +
     btn("dash", "관리") +
@@ -1502,9 +1674,24 @@ async function init() {
     btn("draft", "초안") +
     btn("logout", "로그아웃");
   if (admin) {
+    $("#quick").innerHTML = "";
+    window.addEventListener("hashchange", () => {
+      const key = location.hash.slice(1);
+      if (!nav.some(([a]) => key === a)) return;
+      history.replaceState({}, "", "/admin/");
+      const b = document.createElement("button");
+      b.dataset.act = key;
+      action({ target: b }).catch(warn);
+    });
     db = await openDB();
-    const [a, path] = location.hash.slice(1).split(":");
-    if (a) {
+    const [a, path] = (location.hash || session.afterLogin || "")
+      .slice(1)
+      .split(":");
+    delete session.afterLogin;
+    if (
+      a &&
+      (nav.some(([key]) => key === a) || ["edit", "copy", "delete"].includes(a))
+    ) {
       history.replaceState({}, "", "/admin/");
       const b = document.createElement("button");
       b.dataset.act =

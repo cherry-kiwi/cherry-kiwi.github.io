@@ -124,7 +124,9 @@ try {
   await p.reload();
   await click("new");
   await click("start:영화");
+  await p.locator(".preferences summary").click();
   await fill("work", "달빛");
+  await fill("publishedAt", "2025-09-27T21:35");
   await fill("line", "짧은 감상");
   await p.locator('[data-act="star:5"]').click({ position: { x: 4, y: 14 } });
   assert.equal(await p.locator("#score").innerText(), "4.5");
@@ -200,6 +202,10 @@ try {
   await p.locator('[data-act^="resume:"]').first().click();
   await p.waitForSelector("#rich img", { state: "attached" });
   assert.equal(await p.locator("#rich img").count(), 3);
+  assert.equal(
+    await p.locator("[data-key=publishedAt]").inputValue(),
+    "2025-09-27T21:35",
+  );
   assert.match(await p.locator("#rich").innerHTML(), /캡션/);
   await click("preview");
   await click("close");
@@ -225,6 +231,7 @@ try {
   await click("dash");
   await click("new");
   await click("start:한줄평");
+  await p.locator(".preferences summary").click();
   await fill("work", "한줄평");
   await fill("line", "좋았다");
   await click("star:4");
