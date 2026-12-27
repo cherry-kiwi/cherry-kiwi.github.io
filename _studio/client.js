@@ -47,6 +47,8 @@ let c,
   saving = 0,
   live,
   autosave;
+const localInterval = 12_000,
+  syncInterval = 120_000;
 async function call(path, data = {}) {
   if (!api)
     throw Error("GitHub 인증 서버 연결 전입니다. AUTH_SETUP.md를 확인하세요.");
@@ -981,7 +983,7 @@ function editor(d) {
   clearInterval(autosave);
   const f = (k, l) =>
     `<label>${l}<input data-key="${k}" value="${esc(d[k])}" type="${["started", "finished"].includes(k) ? "date" : "text"}" ${k === "work" ? 'list="worklist"' : ""}></label>`;
-  admin.innerHTML = `<div class="bar row">${btn("dash", "← 관리")}<small id="saved">${cloud && d.cloudRev && !d.unsynced ? "동기화된 초안" : "이 기기 초안"}</small>${btn("save", "임시저장")}${btn("preview", "미리보기")}${btn("publish", "발행", "active")}</div>
+  admin.innerHTML = `<div class="bar row">${btn("dash", "← 관리")}<small id="saved">${cloud && d.cloudRev && !d.unsynced ? "동기화된 초안" : cloud ? "2분마다 자동 동기화" : "이 기기 초안"}</small>${btn("save", "임시저장")}${btn("preview", "미리보기")}${btn("publish", "발행", "active")}</div>
  <div id="form"><section class="preferences"><h3>기록 설정</h3><label>발행 시각 · 한국 시간<input type="datetime-local" data-key="publishedAt" max="${kstMinute()}" value="${esc(d.publishedAt)}"></label><small>비워 두면 발행할 때의 현재 시각을 사용해요.</small><div class="row"><label>카테고리<select aria-label="카테고리" data-key="category">${options(cats, d.category)}</select></label><label>글 유형<select aria-label="유형" data-key="type">${options(types, d.type)}</select></label>${btn("cover", "대표 이미지")}${btn("clearCover", "표지 해제")}<img id="cover" width="50" alt=""></div>
  <details><summary>작품 정보　·　${esc(d.type)}</summary><div class="fields">
  ${join(Object.entries(fields), ([k, l]) => (k === "state" ? `<label>감상 상태<select data-key="state">${options(["", "감상 완료", "감상 중", "감상 예정"], d.state)}</select></label>` : f(k, l)))}
@@ -1083,9 +1085,14 @@ function editor(d) {
   stars();
   visibility();
   cover();
+  let nextSync = Date.now() + syncInterval;
   autosave = setInterval(() => {
-    if (dirty && !busy && !saving) save().catch(warn);
-  }, 12000);
+    if (live !== d || busy || saving) return;
+    const sync = cloud && Date.now() >= nextSync;
+    if (sync) nextSync = Date.now() + syncInterval;
+    if (dirty || (sync && d.unsynced && session.ticket))
+      save(false, !sync).catch(warn);
+  }, localInterval);
 }
 function visibility() {
   for (const [k, ts] of Object.entries({
@@ -1099,7 +1106,7 @@ function visibility() {
 function touch() {
   dirty = true;
   version++;
-  $("#saved").textContent = "변경사항 저장 전";
+  $("#saved").textContent = "자동 저장 대기 중";
 }
 function stars() {
   all("#stars button").forEach((b, i) =>
@@ -1112,7 +1119,7 @@ function stars() {
   $('[data-act="star:0"]').hidden = !live.rating;
 }
 let saveTail = Promise.resolve();
-function save(required = false) {
+function save(required = false, localOnly = false) {
   if (!live) return Promise.resolve();
   const target = live,
     v = version,
@@ -1137,6 +1144,14 @@ function save(required = false) {
       target.unsynced = cloud;
       if (live === target && version === v) dirty = false;
       if (!cloud) return status("기기 저장 " + new Date().toLocaleTimeString());
+      if (localOnly)
+        return status(
+          session.ticket
+            ? "기기 저장 " +
+                new Date().toLocaleTimeString() +
+                " · 2분마다 동기화"
+            : "기기 저장 완료 · 로그인 필요",
+        );
       status("기기 저장 완료 · 동기화 중…");
       try {
         if (!session.ticket) throw Error("다시 로그인하세요.");
@@ -1647,7 +1662,7 @@ async function action(e) {
   if (a === "login") return login();
   if (busy) return;
   if (a === "logout") {
-    if (live && dirty) await save();
+    if (live && (dirty || live.unsynced)) await save();
     await saveTail;
     await call("/logout");
     delete session.ticket;
@@ -1668,6 +1683,7 @@ async function action(e) {
     if (!admin)
       return go("/admin/#" + a + ":" + encodeURIComponent(p?.path || ""));
     if (saving) await saveTail;
+    if (live && (dirty || live.unsynced)) await save();
     if (dirty && !confirm("저장하지 않은 변경을 두고 이동할까요?")) return;
     dirty = false;
     if (nav.some(([k]) => k === a)) return view(a);
@@ -2047,7 +2063,8 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && live && dirty && !busy) save().catch(warn);
+  if (document.hidden && live && !busy && (dirty || (live.unsynced && !saving)))
+    save().catch(warn);
 });
 document.addEventListener("click", (e) => action(e).catch(warn));
 init().catch((e) => {
