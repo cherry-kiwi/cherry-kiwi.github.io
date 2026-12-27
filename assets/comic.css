@@ -1,3 +1,27 @@
+@font-face {
+  font-family: Freesentation;
+  src: url("fonts/Freesentation-4Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Freesentation;
+  src: url("fonts/Freesentation-6SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: Freesentation;
+  src: url("fonts/Freesentation-7Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Freesentation;
+  src: url("fonts/Freesentation-9Black.woff2") format("woff2");
+  font-weight: 900;
+  font-display: swap;
+}
 .sliceDemo {
   position: relative;
   container-type: inline-size;
@@ -10,145 +34,24 @@
   isolation: isolate;
   overflow: hidden;
 }
-.stripArt,
-.sliceType {
-  position: absolute;
-  inset: 0;
+.homeBanner {
+  display: block;
 }
-.stripArt {
-  left: 30.6%;
-  background-size: 100% auto;
-  background-repeat: no-repeat;
+.homeBanner:focus-visible,
+.profile:focus-visible {
+  outline: 3px solid #a34460;
+  outline-offset: 2px;
 }
-.sliceType {
-  clip-path: polygon(0 0, 36% 0, 30% 100%, 0 100%);
-  background: var(--paper);
-  color: var(--ink);
+.profile:hover {
+  text-decoration: none;
 }
-.sliceType:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  clip-path: polygon(35.16% 0, 36% 0, 30% 100%, 29.16% 100%);
-  background: #fff;
-}
-.sliceType > div {
-  position: absolute;
-  top: 50%;
-  left: 16%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  white-space: nowrap;
-  gap: 1cqw;
-  line-height: 1.05;
-}
-.sliceType strong {
-  font:
-    900 5.05cqw/1.2 "Malgun Gothic",
-    "Apple SD Gothic Neo",
-    sans-serif;
-  letter-spacing: -0.4cqw;
-  padding-right: 0.4cqw;
-  -webkit-text-stroke: 0.105cqw;
-}
-.sliceType i {
-  font:
-    bold italic 2.37cqw/1 Georgia,
-    serif;
-  letter-spacing: -0.08cqw;
-}
-.sliceType span {
-  font:
-    bold 1.09cqw/1.2 "Courier New",
-    monospace;
-  letter-spacing: 0.08cqw;
-}
-.v3 {
-  --paper:
-    repeating-linear-gradient(#0001 0 1px, transparent 1px 3px),
-    linear-gradient(145deg, #151933, #534777);
-  --ink: #fff0eb;
-}
-.v3 i {
-  color: #ffbad6;
-}
-.v3 span {
-  color: #dbd5fd;
-  letter-spacing: 0.21cqw;
-}
-.v3 strong,
-.v4 strong,
-.v5 strong,
-.v7 strong,
-.v9 strong {
-  font-family: Batang, "Songti SC", serif;
-  -webkit-text-stroke: 0.035cqw;
-  letter-spacing: -0.3cqw;
-}
-.v9 {
-  --paper:
-    radial-gradient(#18181744 0.08cqw, transparent 0.12cqw) 0 0/0.65cqw 0.65cqw,
-    white;
-  --ink: black;
-}
-.v9 .sliceType:after {
-  background: black;
-  width: 100%;
-}
-.v9 .sliceType > div {
-  background: white;
-  border: 1px solid;
-  padding: 1.7cqw 1.5cqw;
-  box-shadow: 0.35cqw 0.35cqw black;
-  transform: translate(-50%, -50%) rotate(-4deg);
-}
-.v9 strong {
-  font-size: 4.75cqw;
-}
-.v9 i {
-  font-weight: normal;
+.profile:focus-visible {
+  outline-offset: -3px;
 }
 @media (max-width: 650px) {
   .sliceDemo {
     aspect-ratio: 3.85;
     box-shadow: 2px 2px #171518;
-  }
-  .stripArt {
-    left: 29%;
-    background-size: 113% auto;
-    background-position-x: 43% !important;
-  }
-  .sliceType > div {
-    gap: 1.8cqw;
-    left: 15.9%;
-  }
-  .sliceType strong {
-    font-size: 5.8cqw;
-    letter-spacing: -0.56cqw;
-  }
-  .sliceType span {
-    font-size: 1.8cqw;
-    letter-spacing: 0.01cqw;
-  }
-  .sliceType i {
-    font-size: 3cqw;
-  }
-  .v9 strong {
-    font-size: 4.96cqw;
-  }
-  .v9 .sliceType > div {
-    left: 15%;
-  }
-  .v9 .sliceType > div {
-    padding: 2cqw 0.7cqw;
-  }
-  .v9 span {
-    font-size: 1.55cqw;
-  }
-  .v2 .stripArt {
-    background-position-x: 36% !important;
   }
 }
 .inkFrame {
@@ -178,20 +81,45 @@
   left: 29%;
   width: 50%;
 }
-.diaryCover .inkBook {
-  right: 0;
-  width: 30%;
-  clip-path: polygon(23% 0, 100% 0, 100% 100%, 0 100%);
+
+.diaryCover .inkCat,
+.diaryCover .inkCinema {
+  width: 36%;
+  background: var(--ink);
 }
-.diaryCover .inkBook:after {
+.diaryCover .inkCat {
+  left: 0;
+  clip-path: polygon(0 0, 100% 0, 83% 100%, 0 100%);
+}
+.diaryCover .inkCinema {
+  right: 0;
+  clip-path: polygon(17% 0, 100% 0, 100% 100%, 0 100%);
+}
+.diaryCover .inkCat > div,
+.diaryCover .inkCinema > div {
+  background-image: url(diary2.png);
+  background-color: white;
+}
+.diaryCover .inkCat > div {
+  background-position: 99% 1%;
+  left: 46%;
+}
+.diaryCover .inkCinema > div {
+  background-position: 99% 99%;
+  left: 55%;
+}
+.diaryCover .inkCat:after,
+.diaryCover .inkCinema:after {
   content: "";
   position: absolute;
   inset: 0;
-  background: #161616;
-  clip-path: polygon(23% 0, 24.5% 0, 1.5% 100%, 0 100%);
+  background: var(--ink);
 }
-.diaryCover .inkBook > div {
-  left: 58%;
+.diaryCover .inkCat:after {
+  clip-path: polygon(98.6% 0, 100% 0, 100% 100%, 81.6% 100%);
+}
+.diaryCover .inkCinema:after {
+  clip-path: polygon(0 0, 18.4% 0, 1.4% 100%, 0 100%);
 }
 .diaryCover .inkFace > div {
   left: 48%;
@@ -231,9 +159,6 @@ figure > .inkFrame {
 @media (max-width: 650px) {
   .diaryCover .inkFace > div {
     top: 50%;
-  }
-  .diaryCover .inkBook > div {
-    left: 70%;
   }
 }
 
@@ -314,17 +239,12 @@ dialog button.active {
 .sliceDemo {
   margin-bottom: 30px;
 }
-.sliceType i {
-  align-self: center;
-  margin: 0;
-}
+
 .inkFrame > div {
   background-image: url(diary1.png);
   background-position: 1% 1%;
 }
-.inkBook > div {
-  background-position: 99% 1%;
-}
+
 .shelves {
   align-items: start;
   grid-template-columns: 215px minmax(0, 1fr);
@@ -2214,4 +2134,16 @@ body:has(#admin) footer {
   .recentItem > div {
     min-width: 0;
   }
+}
+
+:root {
+  --font: Freesentation, "Malgun Gothic", sans-serif;
+}
+body,
+body *,
+body *::placeholder {
+  font-family: var(--font) !important;
+}
+.brand {
+  letter-spacing: -0.055em;
 }

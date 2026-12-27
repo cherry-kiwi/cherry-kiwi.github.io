@@ -1,5 +1,11 @@
 {% assign s=site.data.archive %}
 {% if page.layout == 'home' %}
+<a class="homeBanner" href="/" aria-label="{{s.name|escape}} 홈으로">
 {% if s.banner and s.banner != '' %}<div class="hero"><img src="{{s.banner|escape}}" alt=""></div>{% else %}
-<div class="sliceDemo v9 diaryCover"><div class="inkFrame inkFace"><div></div></div><div class="inkFrame inkBook"><div></div></div><div class="sliceType"><div><span>✿　{{s.nick|escape|upcase}}　✿</span><strong>{{s.name|escape}}</strong><i>Taste Archive</i></div></div></div>{% endif %}{% endif %}
+<div class="sliceDemo diaryCover" aria-hidden="true">
+  <div class="inkFrame inkFace"><div></div></div>
+  <div class="inkFrame inkCat"><div></div></div>
+  <div class="inkFrame inkCinema"><div></div></div>
+</div>{% endif %}
+</a>{% endif %}
 <div class="shelves">{% include folders.html %}<div class="wide"><div id="notice"></div><div class="row heading"><h2 id="heading">최근 기록</h2><div id="filters"></div></div><div id="cards"></div><div id="pages"></div></div></div>
