@@ -521,17 +521,53 @@ async function view(a) {
     );
     return showNotes($("#notes"), true);
   }
+  if (a === "new") {
+    panel(
+      title,
+      `<div class="row pickHead"><h2>카테고리 선택</h2><button id="addCat">＋ 카테고리 추가</button><button id="manageCats" aria-expanded="false" aria-controls="writeFolders">수정 · 삭제</button></div>
+    <div class="types" id="pickCats">${join(flat(tree(cats)), ([k]) => btn("start:" + k, k))}</div><div id="writeFolders" class="categoryManager" hidden></div>`,
+    );
+    const box = $("#writeFolders"),
+      grid = $("#pickCats"),
+      manage = $("#manageCats"),
+      add = $("#addCat");
+    manage.onclick = () => {
+      if (
+        !box.hidden &&
+        dirty &&
+        !confirm("저장하지 않은 카테고리 변경을 취소할까요?")
+      )
+        return;
+      dirty = false;
+      box.hidden = !box.hidden;
+      grid.hidden = add.hidden = !box.hidden;
+      manage.setAttribute("aria-expanded", String(!box.hidden));
+      manage.textContent = box.hidden ? "수정 · 삭제" : "선택으로 돌아가기";
+      box.replaceChildren();
+      if (!box.hidden) manageFolders(box, true);
+    };
+    add.onclick = () => {
+      manage.click();
+      $('[data-op="new"]', box).click();
+    };
+    return;
+  }
   if (a === "folders") {
     panel(title, "");
+    return manageFolders(admin, false);
+  }
+  function manageFolders(container, fromWriting) {
     return folderManager({
-      admin,
+      admin: container,
       cats,
       posts,
       esc,
       modal,
       changed: () => (dirty = true),
       save: (data) =>
-        commit({ ...data, head: c.head, action: "tree" }).catch(warn),
+        commit({ ...data, head: c.head, action: "tree" }, fromWriting).catch(
+          warn,
+        ),
     });
   }
   if (a === "dash") {
@@ -606,14 +642,7 @@ async function view(a) {
         .catch(() => {});
     }
     status();
-  } else if (a === "new")
-    panel(
-      title,
-      '<h2>무엇을 기록할까요?</h2><div class="types">' +
-        join(types, (t) => btn("start:" + t, t)) +
-        "</div>",
-    );
-  else if (a === "draft" || a === "trash")
+  } else if (a === "draft" || a === "trash")
     panel(
       title,
       intro +
@@ -1561,7 +1590,7 @@ function publish() {
     }
   };
 }
-async function commit(d) {
+async function commit(d, fromWriting = false) {
   if (busy) return;
   busy = true;
   const m = modal(
@@ -1591,6 +1620,10 @@ async function commit(d) {
     if (d.action === "save") await local("delete", d.id).catch(() => {});
     localStorage.lastDeploy = sha;
     m.innerHTML = `<h2>저장 완료</h2>${draftRemoved === false ? "<p>동기화 초안이 남아 있습니다. 최신 내용을 확인하세요.</p>" : ""}<p>${esc(sha.slice(0, 8))} · <a id="deploy">배포 확인 중…</a></p><a hidden id="fresh" href="${esc(d.action === "save" ? d.url || "/record/" + d.id + "/" : "/")}">블로그에서 확인 ↗</a>　<a href="/admin/">관리로 돌아가기</a>`;
+    if (fromWriting) {
+      $("#fresh").href = "/admin/?updated=" + encodeURIComponent(sha) + "#new";
+      $("#fresh").textContent = "글쓰기로 돌아가기 →";
+    }
     for (let i = 0; i < 36 && m.isConnected; i++) {
       if (["success", "failure", "cancelled"].includes(await status(sha)))
         break;
@@ -1657,16 +1690,23 @@ async function action(e) {
     return editor(fromPost(p, a === "copy"));
   }
   switch (a) {
-    case "start":
+    case "start": {
+      if (!cats.includes(v)) return;
+      const type =
+        v
+          .split(sep)
+          .reverse()
+          .find((x) => types.includes(x)) || "기타";
       return editor({
-        type: v,
-        category: cats.includes(v) ? v : cats[0],
+        type,
+        category: v,
         id: uid(),
         head: c.head,
         files: {},
-        body: s.template || templates[v] || "",
+        body: s.template || templates[type] || "",
         source: false,
       });
+    }
     case "discard":
       if (
         confirm("기기에서 영구 삭제할까요?") &&

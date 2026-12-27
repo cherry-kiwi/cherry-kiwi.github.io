@@ -2211,3 +2211,34 @@ body *::placeholder {
   white-space: pre-wrap;
   line-height: 1.7;
 }
+
+.pickHead {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.pickHead h2 {
+  margin-right: auto;
+  font-size: 19px;
+}
+#pickCats[hidden],
+.pickHead button[hidden],
+#writeFolders[hidden] {
+  display: none;
+}
+#pickCats button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  height: auto;
+  min-height: 56px;
+  font-size: 15px;
+}
+@media (max-width: 540px) {
+  .pickHead h2 {
+    flex-basis: 100%;
+    margin-bottom: 4px;
+  }
+  .pickHead button {
+    flex: 1;
+  }
+}
