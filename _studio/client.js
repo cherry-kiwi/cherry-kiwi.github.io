@@ -2191,7 +2191,7 @@ async function init() {
       current.meta.again
     )
       $("#info").innerHTML = info(current.meta);
-    $("#related").innerHTML = join(
+    if (current.meta.series !== "Game Insight Night") $("#related").innerHTML = join(
       posts.filter(
         (p) =>
           p !== current &&
