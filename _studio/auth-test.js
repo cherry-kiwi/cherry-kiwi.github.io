@@ -41,6 +41,11 @@ global.fetch = async (url, init) => {
     assert.equal(params.get("redirect_uri"), site + "/admin/");
     assert.equal(params.get("client_secret"), env.CLIENT_SECRET);
     assert.equal(params.get("code_verifier"), "test");
+    if (params.get("code") === "limited")
+      return new Response("limited", {
+        status: 429,
+        headers: { "Retry-After": "91" },
+      });
     if (params.get("code") === "expired")
       return Response.json({
         error: "bad_verification_code",
@@ -92,6 +97,11 @@ const login = async () => {
   assert.deepEqual(Object.keys(val), ["id"]);
   id = val.id;
 };
+const limited = await api("exchange", { code: "limited", verifier: "test" });
+assert.equal(limited.status, 429);
+const throttle = await limited.json();
+assert.equal(throttle.retryAfter, 91);
+assert.equal(throttle.exchangePending, true);
 const rejected = await api("exchange", { code: "expired", verifier: "test" });
 assert.equal(rejected.status, 401);
 const reason = (await rejected.json()).error;

@@ -95,35 +95,79 @@ async function call(path, data = {}) {
   if (!res.ok)
     throw Object.assign(Error(val.error || "요청 실패"), {
       status: res.status,
+      retryAfter: val.retryAfter,
+      exchangePending: val.exchangePending,
     });
   return val;
 }
+function loginCooldown() {
+  return Math.max(
+    0,
+    Math.ceil((Number(localStorage.githubRetryAt || 0) - Date.now()) / 1000),
+  );
+}
+function waitForGithub(auto) {
+  return new Promise((resolve) => {
+    const label = $(".signin p"),
+      button = $(".signin button");
+    if (button) button.disabled = true;
+    function tick() {
+      const left = loginCooldown();
+      if (left > 0) {
+        if (label)
+          label.textContent =
+            "GitHub 요청이 잠시 제한됐어요. " +
+            left +
+            "초 후 " +
+            (auto ? "자동으로 한 번 더 확인할게요." : "다시 로그인해 주세요.");
+        setTimeout(tick, 1000);
+      } else {
+        if (button) button.disabled = false;
+        if (label)
+          label.textContent = auto
+            ? "GitHub 승인 확인 중…"
+            : "다시 시도할 수 있어요.";
+        resolve();
+      }
+    }
+    tick();
+  });
+}
 async function login() {
-  const { client } = await call("/config");
-  if (!client)
-    throw Error(
-      "GitHub 앱 등록을 기다리고 있습니다. 등록 완료 후 다시 로그인하세요.",
+  if (loginCooldown()) return;
+  const button = $('[data-act="login"]');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  try {
+    const { client } = await call("/config");
+    if (!client)
+      throw Error(
+        "GitHub 앱 등록을 기다리고 있습니다. 등록 완료 후 다시 로그인하세요.",
+      );
+    const verifier = (session.verifier = uid() + uid());
+    const state = (session.state = uid());
+    const hash = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(verifier),
     );
-  const verifier = (session.verifier = uid() + uid());
-  const state = (session.state = uid());
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(verifier),
-  );
-  const challenge = btoa(String.fromCharCode(...new Uint8Array(hash)))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-  go(
-    "https://github.com/login/oauth/authorize?" +
-      new URLSearchParams({
-        client_id: client,
-        state,
-        redirect_uri: location.origin + "/admin/",
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-      }),
-  );
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(hash)))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replaceAll("=", "");
+    go(
+      "https://github.com/login/oauth/authorize?" +
+        new URLSearchParams({
+          client_id: client,
+          state,
+          redirect_uri: location.origin + "/admin/",
+          code_challenge: challenge,
+          code_challenge_method: "S256",
+        }),
+    );
+  } catch (err) {
+    if (button) button.disabled = false;
+    throw err;
+  }
 }
 function theme(t) {
   const st = document.documentElement.style;
@@ -2002,23 +2046,47 @@ async function init() {
       if (!session.state || q.get("state") !== session.state)
         throw Error("로그인 검증 실패");
       delete session.state;
-      session.ticket = (
-        await call("/exchange", {
-          code: q.get("code"),
-          verifier: session.verifier,
-        })
-      ).id;
-      delete session.verifier;
+      const exchange = () =>
+        call("/exchange", { code: q.get("code"), verifier: session.verifier });
+      try {
+        const result = await exchange().catch(async (e) => {
+          if (!e.exchangePending || !(e.retryAfter > 0 && e.retryAfter <= 240))
+            throw e;
+          localStorage.githubRetryAt = Date.now() + e.retryAfter * 1000;
+          admin.innerHTML =
+            '<section class="signin"><h2>GitHub 로그인</h2><p role="status"></p></section>';
+          await waitForGithub(true);
+          return exchange();
+        });
+        session.ticket = result.id;
+        localStorage.removeItem("githubRetryAt");
+      } finally {
+        delete session.verifier;
+      }
+    } else {
+      if (q.has("error")) throw Error("로그인이 취소되었습니다.");
+      if (session.ticket) await call("/session");
     }
-    if (q.has("error")) throw Error("로그인이 취소되었습니다.");
-    if (session.ticket) await call("/session");
   } catch (e) {
     error = e.message;
-    delete session.ticket;
+    if (e.status === 429) {
+      localStorage.githubRetryAt = Date.now() + (e.retryAfter || 60) * 1000;
+      if (session.ticket && admin) {
+        admin.innerHTML =
+          '<section class="signin"><h2>GitHub 연결</h2><p></p><button disabled data-act="login">다시 확인</button></section>';
+        const button = $('[data-act="login"]');
+        button.removeAttribute("data-act");
+        await waitForGithub(false);
+        button.disabled = false;
+        button.onclick = () => location.reload();
+        return;
+      }
+    }
   }
-  if (!session.ticket) {
+  if (!session.ticket || error) {
     if (admin)
       admin.innerHTML = `<section class="signin"><img src="/assets/cherry.svg" width="68"><h2>${esc(s.name)} 관리</h2><p>${esc(error || (api === "/lab" ? "체험판 실행 창에 표시된 전용 주소로 접속하세요." : api ? "등록된 운영자만 로그인할 수 있습니다." : "GitHub 인증 서버 연결 전입니다. AUTH_SETUP.md를 확인하세요."))}</p>${api && api !== "/lab" ? btn("login", "GitHub 로그인", "active") : ""}</section>`;
+    if (admin && loginCooldown()) waitForGithub(false);
     return;
   }
   $("#login").textContent = "관리";

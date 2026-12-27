@@ -247,6 +247,30 @@ export function changes(c, d) {
   }
   return { additions, deletions };
 }
+function checkThrottle(r, exchangePending = false) {
+  const retry = r.headers.get("retry-after");
+  const exhausted = r.headers.get("x-ratelimit-remaining") === "0";
+  if (r.status !== 429 && !(r.status === 403 && (retry || exhausted))) return;
+  const seconds =
+    retry && /^\d+$/.test(retry)
+      ? Number(retry)
+      : (Date.parse(retry) - Date.now()) / 1000;
+  const reset = exhausted
+    ? Number(r.headers.get("x-ratelimit-reset")) - Date.now() / 1000
+    : 0;
+  const retryAfter = Math.ceil(
+    Math.max(1, seconds || 0, reset > 0 ? reset : 0) || 60,
+  );
+  const wait = seconds > 0 || reset > 0 ? retryAfter : 60;
+  throw Object.assign(
+    Error(
+      "GitHub 요청이 일시적으로 제한됐어요. " +
+        wait +
+        "초 후 다시 시도해 주세요.",
+    ),
+    { status: 429, retryAfter: wait, exchangePending },
+  );
+}
 async function handle(request, e) {
   const url = new URL(request.url),
     route = url.pathname;
@@ -314,6 +338,7 @@ async function handle(request, e) {
         redirect_uri: e.SITE + "/admin/",
       }).toString(),
     });
+    checkThrottle(r, true);
     const result = await r.json().catch(() => ({}));
     if (!r.ok || !result.access_token) {
       const errors = {
@@ -361,6 +386,7 @@ async function handle(request, e) {
       },
       ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     });
+    checkThrottle(res);
     if (!res.ok)
       fail(
         "GitHub 권한 또는 요청 한도를 확인하세요 (" + res.status + ")",
@@ -465,6 +491,12 @@ export default {
     } catch (err) {
       return Response.json(
         {
+          ...(err.retryAfter
+            ? {
+                retryAfter: err.retryAfter,
+                exchangePending: err.exchangePending,
+              }
+            : {}),
           error: err.status
             ? err.message
             : "연결 실패 · 저장소와 인증 설정을 확인하세요",
