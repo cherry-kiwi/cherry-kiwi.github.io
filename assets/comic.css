@@ -420,10 +420,9 @@ article,
 #cats a:before {
   content: "";
   flex: none;
-  width: 16px;
-  height: 14px;
-  background: var(--ink);
-  clip-path: polygon(0 0, 40% 0, 55% 18%, 100% 18%, 100% 100%, 0 100%);
+  width: 18px;
+  height: 18px;
+  background: url(folder.svg) center / contain no-repeat;
 }
 #cats a.active,
 #cats a:hover,
@@ -433,8 +432,9 @@ article,
   text-decoration: none;
   font-weight: bold;
 }
-#cats .active:before {
-  background: #b55b73;
+#cats .active:before,
+#cats .group:has(.children .active) > a:before {
+  background-image: url(folder-open.svg);
 }
 #cats small {
   margin: 0 0 0 auto;
@@ -466,7 +466,8 @@ article,
   width: calc(100% - 20px);
   border: 1px solid;
   border-radius: 1px;
-  padding: 6px 9px;
+  padding: 6px 9px 6px 33px;
+  background: white url(search.svg) 9px center / 16px no-repeat;
 }
 #filters {
   border: 0;
@@ -857,7 +858,7 @@ dialog input[type="datetime-local"] {
     margin: 0;
     width: 60%;
     font-size: 13px;
-    padding: 3px 7px;
+    padding: 3px 7px 3px 30px;
   }
   .roots {
     display: flex;
@@ -882,8 +883,8 @@ dialog input[type="datetime-local"] {
     padding: 6px 10px;
   }
   #cats a:before {
-    width: 13px;
-    height: 11px;
+    width: 16px;
+    height: 16px;
   }
   #cats small {
     margin: 0;
@@ -1027,3 +1028,21 @@ header {
     min-width: 66px !important;
   }
 }
+
+header nav a[aria-current], .dock [aria-current] small {
+  position: relative;
+  background: linear-gradient(transparent 62%, #e7b4c2 62% 92%, transparent 92%);
+  text-decoration: none;
+}
+header nav a[aria-current]::before, .dock [aria-current]::before {
+  content: "♥";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translateX(-50%);
+  font: 12px/1 sans-serif;
+  color: #ac4c68;
+}
+.dock [aria-current] { position: relative; font-size: 0; }
+.dock [aria-current]::before { bottom: auto; top: 2px; font-size: 16px; }
+.dock [aria-current] small { margin-top: 22px; }
