@@ -2147,3 +2147,67 @@ body *::placeholder {
 .brand {
   letter-spacing: -0.055em;
 }
+
+.diaryCover .inkFrame > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.profileLinks {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+}
+.profileLinks a {
+  background: #fffdfb;
+  border: var(--line);
+  padding: 4px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.profileLinks a:hover,
+.profileLinks a:focus-visible {
+  background: #f5dae1;
+}
+.bannerInputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.bannerInputs fieldset,
+.bookNote,
+#noteForm {
+  min-width: 0;
+  padding: 16px;
+  border: var(--line);
+  background: white;
+  box-shadow: 2px 2px var(--ink);
+}
+.bannerInputs input {
+  width: 100%;
+  margin-bottom: 12px;
+}
+#noteForm,
+.bookNote {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+#noteForm label,
+#noteForm input:not([hidden]),
+#noteForm textarea,
+#noteForm small {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+}
+#noteForm textarea {
+  resize: vertical;
+}
+.bookNote p {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}

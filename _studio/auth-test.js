@@ -20,7 +20,10 @@ const env = {
       bind: (...args) => ({
         all: () => ({ results: db.prepare(sql).all(...args) }),
         first: () => db.prepare(sql).get(...args),
-        run: () => db.prepare(sql).run(...args),
+        run: () => {
+          const meta = db.prepare(sql).run(...args);
+          return { ...meta, meta };
+        },
       }),
     }),
   },
@@ -95,7 +98,20 @@ const reason = (await rejected.json()).error;
 assert.match(reason, /승인 코드/);
 assert.doesNotMatch(reason, /세션|must not leak/);
 assert.equal(db.prepare("SELECT count(*) AS n FROM sessions").get().n, 0);
+db.exec(fs.readFileSync("_studio/guestbook.sql", "utf8"));
+const note = { nickname: "테스트", message: "<test>" };
+assert.equal((await api("guestbook/admin")).status, 401);
+assert.equal((await api("guestbook/moderate")).status, 401);
+assert.equal((await api("guestbook/write", note)).status, 200);
+assert.equal((await api("guestbook/write", note)).status, 429);
+assert.equal((await call("/guestbook/list")).items.length, 0);
 await login();
+const entry = (await call("/guestbook/admin")).items[0];
+await call("/guestbook/moderate", { id: entry.id, action: "approve" });
+assert.equal((await call("/guestbook/list")).items[0].message, note.message);
+await call("/guestbook/moderate", { id: entry.id, action: "delete" });
+assert.equal((await call("/guestbook/list")).items.length, 0);
+console.log("PASS guestbook moderation");
 assert.equal((await api("session")).status, 200);
 assert.equal((await (await api("status")).json()).state, "success");
 assert.equal((await api("session", {}, "https://wrong.invalid")).status, 403);
@@ -255,15 +271,13 @@ if (process.argv.includes("--browser")) {
       }),
     );
     await m.locator("#files").evaluate((el) => (el.dataset.kind = "3열"));
-    await m
-      .locator("#files")
-      .setInputFiles(
-        images.map((x, i) => ({
-          name: i + ".png",
-          mimeType: "image/png",
-          buffer: Buffer.from(x, "base64"),
-        })),
-      );
+    await m.locator("#files").setInputFiles(
+      images.map((x, i) => ({
+        name: i + ".png",
+        mimeType: "image/png",
+        buffer: Buffer.from(x, "base64"),
+      })),
+    );
     await done(m);
     for (let i = 0; i < 3; i++) {
       await m

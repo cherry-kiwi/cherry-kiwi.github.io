@@ -206,6 +206,13 @@ function shelf() {
     );
     b.setAttribute("aria-expanded", String(!open));
   };
+  if ($("#guestbook")) {
+    search.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing)
+        go("/?q=" + encodeURIComponent(search.value));
+    };
+    return;
+  }
   if (current) {
     $("#crumb").innerHTML = cat
       .split(sep)
@@ -388,6 +395,8 @@ const nav = [
   ["stats", "감상 통계"],
   ["music", "BGM"],
   ["folders", "카테고리 관리"],
+  ["banner", "배너 관리"],
+  ["guestbook", "방명록 관리"],
   ["taxonomy", "태그 관리"],
   ["media", "이미지 보관함"],
   ["settings", "꾸미기 · 설정"],
@@ -504,6 +513,14 @@ async function view(a) {
     pending = drafts.filter((d) => !d.trash),
     works = posts.filter((p) => p.meta.work);
   const title = nav.find((x) => x[0] === a)?.[1];
+  if (a === "banner") return bannerEditor(title);
+  if (a === "guestbook") {
+    panel(
+      title,
+      '<a href="/guestbook/">방명록 보기 ↗</a><div id="notes"></div>',
+    );
+    return showNotes($("#notes"), true);
+  }
   if (a === "folders") {
     panel(title, "");
     return folderManager({
@@ -1412,7 +1429,10 @@ function settings(a) {
     tax ? "태그 관리" : "꾸미기 · 설정",
     `<div class="fields">${join(
       Object.entries(prefs).filter(
-        ([k]) => k !== "categories" && tax === (k === "tags"),
+        ([k]) =>
+          !k.startsWith("banner") &&
+          k !== "categories" &&
+          tax === (k === "tags"),
       ),
       ([k, l]) =>
         `<label>${l}<textarea data-pref="${k}">${esc(config[k] ?? "")}</textarea>${mediaKeys.includes(k) ? `<input type="file" accept="image/*" data-photo="${k}">` : ""}</label>`,
@@ -1494,7 +1514,7 @@ function settings(a) {
     theme(config);
     const m = modal(
       config.name,
-      `<img src="${esc(config.banner || "/assets/room.png")}"><h3>${esc(config.nick)}</h3><p>${esc(config.intro)}</p><p>${esc(config.bio)}</p>`,
+      `${coverPreview(config, files)}<h3>${esc(config.nick)}</h3><p>${esc(config.intro)}</p><p>${esc(config.bio)}</p>`,
     );
     showImagesFor(m, files);
   };
@@ -1865,7 +1885,9 @@ function warn(e) {
 $("#openMenu").onclick = () =>
   modal(
     "메뉴",
-    '<nav class="menuLinks"><a href="/">홈</a><a href="/tags/">태그</a><a href="/admin/">관리</a><a href="/admin/#new">글쓰기</a><a href="/about/">소개</a><a href="/feed.xml">RSS</a></nav>',
+    '<nav class="menuLinks"><a href="/">홈</a><a href="/tags/">태그</a><a href="/guestbook/">방명록</a><a href="mailto:' +
+      esc(document.body.dataset.email) +
+      '">메일</a><a href="/admin/">관리</a><a href="/admin/#new">글쓰기</a><a href="/about/">소개</a><a href="/feed.xml">RSS</a></nav>',
   );
 async function init() {
   c = await (await fetch("/catalog.json", { cache: "no-store" })).json();
@@ -1875,6 +1897,10 @@ async function init() {
   tags = uniq([...split(s.tags), ...posts.flatMap((x) => split(x.meta.tags))]);
   current = posts.find((p) => p.path === document.body.dataset.path);
   theme(s);
+  if ($("#guestbook")) {
+    shelf();
+    bookForm();
+  }
   if ($("#cards")) {
     shelf();
     player().catch(() => {});
@@ -1904,7 +1930,12 @@ async function init() {
   let error = "";
   try {
     const q = new URLSearchParams(location.search);
-    if (admin && ["#new", "#draft", "#folders"].includes(location.hash))
+    if (
+      admin &&
+      ["#new", "#draft", "#folders", "#banner", "#guestbook"].includes(
+        location.hash,
+      )
+    )
       session.afterLogin = location.hash;
     if (admin && q.has("code")) {
       history.replaceState({}, "", "/admin/");
@@ -1983,3 +2014,174 @@ init().catch((e) => {
   if (admin) admin.textContent = e.message;
   else console.error(e);
 });
+
+function coverPreview(config, files) {
+  const frame = (cls, key) => {
+    const src = config[key];
+    return (
+      '<div class="inkFrame ' +
+      cls +
+      '">' +
+      (src
+        ? '<img alt="" src="' + esc(files[src.slice(1)] || src) + '">'
+        : "<div></div>") +
+      "</div>"
+    );
+  };
+  return (
+    '<div class="sliceDemo diaryCover">' +
+    frame("inkFace", "bannerCenter") +
+    frame("inkCat", "bannerLeft") +
+    frame("inkCinema", "bannerRight") +
+    "</div>"
+  );
+}
+function bannerEditor(title) {
+  const config = { ...s, banner: "" },
+    upload = { files: {}, id: uid() };
+  const slots = ["bannerLeft", "bannerCenter", "bannerRight"];
+  panel(
+    title,
+    '<div id="coverPreview"></div><p>이미지는 가운데를 기준으로 잘려요. 세 칸 합계 16MB 이하로 선택해 주세요.</p><div class="bannerInputs">' +
+      join(
+        slots,
+        (k) =>
+          "<fieldset><legend>" +
+          prefs[k] +
+          '</legend><input type="file" aria-label="' +
+          prefs[k] +
+          ' 이미지" accept="image/jpeg,image/png,image/webp,image/gif"><button>기본 그림으로</button></fieldset>',
+      ) +
+      '</div><button class="active" id="saveBanner" disabled>배너 저장</button>',
+  );
+  const preview = $("#coverPreview"),
+    saveBtn = $("#saveBanner"),
+    fields = all(".bannerInputs fieldset");
+  function refresh() {
+    preview.innerHTML = coverPreview(config, upload.files);
+    dirty = slots.some((k) => (config[k] || "") !== (s[k] || "")) || !!s.banner;
+    saveBtn.disabled = !dirty;
+    fields.forEach((el, i) => ($("button", el).disabled = !config[slots[i]]));
+  }
+  fields.forEach((el, i) => {
+    const input = $("input", el),
+      k = slots[i];
+    $("button", el).onclick = () => {
+      config[k] = "";
+      input.value = "";
+      refresh();
+    };
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      fields.forEach((f) => (f.disabled = true));
+      saveBtn.disabled = true;
+      try {
+        const path = await photo(file, upload, true);
+        if (preview.isConnected) config[k] = path;
+      } catch (e) {
+        input.value = "";
+        warn(e);
+      } finally {
+        fields.forEach((f) => (f.disabled = false));
+        if (preview.isConnected) refresh();
+      }
+    };
+  });
+  saveBtn.onclick = () =>
+    commit({
+      action: "settings",
+      settings: config,
+      files: upload.files,
+      head: c.head,
+    }).catch(warn);
+  refresh();
+}
+function bookForm() {
+  const form = $("#noteForm"),
+    status = $("[role=status]", form),
+    submit = $("button", form);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    status.textContent = "보내는 중…";
+    try {
+      await call("/guestbook/write", Object.fromEntries(new FormData(form)));
+      form.reset();
+      status.textContent = "잘 받았어요. 승인 후 방명록에 보여요.";
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  showNotes($("#notes"), false);
+}
+async function showNotes(root, manage, offset = 0) {
+  root.textContent = "불러오는 중…";
+  try {
+    const { items, more } = await call(
+      manage ? "/guestbook/admin" : "/guestbook/list",
+      { offset },
+    );
+    root.innerHTML =
+      join(
+        items,
+        (n) =>
+          '<section class="bookNote"><strong>' +
+          esc(n.name) +
+          "</strong> <small>" +
+          new Date(n.created).toLocaleString("ko-KR") +
+          (manage ? (n.approved ? " · 공개" : " · 승인 대기") : "") +
+          "</small><p>" +
+          esc(n.message) +
+          "</p>" +
+          (manage
+            ? (n.approved
+                ? ""
+                : '<button data-choice="approve">승인</button>') +
+              ' <button data-choice="delete">삭제</button>'
+            : "") +
+          "</section>",
+      ) || "<p>아직 남겨진 글이 없어요.</p>";
+    if (manage)
+      all(".bookNote", root).forEach((el, i) =>
+        all("button", el).forEach(
+          (b) =>
+            (b.onclick = async () => {
+              const action = b.dataset.choice;
+              if (action === "delete" && !confirm("이 글을 삭제할까요?"))
+                return;
+              b.disabled = true;
+              try {
+                await call("/guestbook/moderate", { id: items[i].id, action });
+                await showNotes(
+                  root,
+                  true,
+                  items.length === 1 ? Math.max(0, offset - 20) : offset,
+                );
+              } catch (e) {
+                warn(e);
+                b.disabled = false;
+              }
+            }),
+        ),
+      );
+    for (const [label, next] of [
+      ["이전", offset - 20],
+      ["다음", offset + 20],
+    ]) {
+      if (next < 0 || (next > offset && !more)) continue;
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.onclick = () => {
+        showNotes(root, manage, next);
+        root.scrollIntoView();
+      };
+      root.append(b);
+    }
+  } catch (err) {
+    root.textContent = err.message;
+  }
+}

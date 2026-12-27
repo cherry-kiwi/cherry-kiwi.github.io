@@ -133,7 +133,12 @@ export function changes(c, d) {
     const s = { categoryMap: map };
     for (let k of Object.keys(prefs)) {
       const v = safeText(
-        String((k === "categories" ? c.settings[k] : d.settings[k]) ?? ""),
+        String(
+          (k === "categories"
+            ? c.settings[k]
+            : (d.settings[k] ??
+              (k.startsWith("banner") ? c.settings[k] : ""))) ?? "",
+        ),
       );
       s[k] = mediaKeys.includes(k) ? asset(v) : v;
     }
@@ -254,9 +259,40 @@ async function handle(request, e) {
   );
   if (+request.headers.get("Content-Length") > 24000000)
     fail("한 번에 약 16MB까지 발행할 수 있습니다");
+  if (
+    route.startsWith("/guestbook/") &&
+    +request.headers.get("Content-Length") > 8192
+  )
+    fail("방명록 글이 너무 길어요.");
   const d = await request.json();
   if (route === "/config") return { client: e.CLIENT_ID };
   const db = (sql, ...params) => e.DB.prepare(sql).bind(...params);
+  if (route === "/guestbook/list") return notes(db, d, false);
+  if (route === "/guestbook/write") {
+    const name = typeof d.nickname === "string" ? d.nickname.trim() : "",
+      message = typeof d.message === "string" ? d.message.trim() : "";
+    check(
+      !d.website &&
+        name &&
+        name.length <= 24 &&
+        message &&
+        message.length <= 500,
+      "이름과 내용을 확인해 주세요.",
+    );
+    const now = Date.now();
+    const result = await db(
+      "INSERT INTO guestbook(id,name,message,created) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM guestbook WHERE approved=0)<200 AND NOT EXISTS(SELECT 1 FROM guestbook WHERE created>? AND (name=? OR message=?))",
+      crypto.randomUUID(),
+      name,
+      message,
+      now,
+      now - 60000,
+      name,
+      message,
+    ).run();
+    if (!result.meta.changes) fail("잠시 후 다시 남겨 주세요.", 429);
+    return { ok: true };
+  }
   let id = request.headers
       .get("Authorization")
       ?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1],
@@ -350,6 +386,17 @@ async function handle(request, e) {
   }
   if (route.startsWith("/drafts/")) return draftAPI(db, e.OWNER_ID, route, d);
   if (route === "/session") return { ok: true };
+  if (route === "/guestbook/admin") return notes(db, d, true);
+  if (route === "/guestbook/moderate") {
+    check(uuid.test(d.id) && ["approve", "delete"].includes(d.action));
+    await db(
+      d.action === "approve"
+        ? "UPDATE guestbook SET approved=1 WHERE id=?"
+        : "DELETE FROM guestbook WHERE id=?",
+      d.id,
+    ).run();
+    return { ok: true };
+  }
   if (route === "/status") {
     const sha = /^[0-9a-f]{40}$/.test(d.sha) ? "&head_sha=" + d.sha : "";
     const run = (
@@ -427,3 +474,13 @@ export default {
     }
   },
 };
+async function notes(db, d, admin) {
+  const offset = Number.isSafeInteger(d.offset) && d.offset > 0 ? d.offset : 0;
+  const { results } = await db(
+    "SELECT id,name,message,created,approved FROM guestbook " +
+      (admin ? "ORDER BY approved ASC," : "WHERE approved=1 ORDER BY ") +
+      " created DESC,id LIMIT 21 OFFSET ?",
+    offset,
+  ).all();
+  return { items: results.slice(0, 20), more: results.length > 20 };
+}

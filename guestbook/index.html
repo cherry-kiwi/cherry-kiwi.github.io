@@ -1,0 +1,15 @@
+---
+layout: archive-shell
+title: 방명록
+permalink: /guestbook/
+---
+<div class="shelves">{% include folders.html %}
+<section class="wide" id="guestbook">
+<h2>방명록</h2>
+<form id="noteForm">
+<label>이름<input name="nickname" required maxlength="24" autocomplete="off"></label>
+<label>남길 말<textarea name="message" required maxlength="500" rows="4" placeholder="짧은 안부를 남겨 주세요."></textarea></label>
+<input hidden name="website" autocomplete="off">
+<small>관리자 승인 후 공개돼요. 연락처 등 개인정보는 적지 마세요.</small>
+<button class="active" type="submit">남기기</button><span role="status"></span>
+</form><div id="notes" aria-live="polite"></div></section></div>

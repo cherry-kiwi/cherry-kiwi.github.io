@@ -48,6 +48,9 @@ export const prefs = {
   status: "상태 메시지",
   notice: "공지",
   avatar: "프로필 사진",
+  bannerLeft: "왼쪽",
+  bannerCenter: "가운데",
+  bannerRight: "오른쪽",
   banner: "메인 배너",
   background: "전체 배경",
   side: "사이드바 배경",
@@ -64,7 +67,16 @@ export const prefs = {
   playing: "플레이 중",
   recommended: "추천 작품",
 };
-export const mediaKeys = ["avatar", "banner", "background", "side", "icon"];
+export const mediaKeys = [
+  "avatar",
+  "bannerLeft",
+  "bannerCenter",
+  "bannerRight",
+  "banner",
+  "background",
+  "side",
+  "icon",
+];
 export const postPath = /^_posts\/\d{4}-\d{2}-\d{2}-[^/\\\x00-\x1f]+\.md$/;
 export const imagePath =
   /^assets\/images\/posts\/\d{4}\/[a-f0-9-]{36}\/[a-f0-9-]{36}(-thumb|-original)?\.(png|jpe?g|gif|webp)$/;

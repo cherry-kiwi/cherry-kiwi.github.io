@@ -3,9 +3,9 @@
 <a class="homeBanner" href="/" aria-label="{{s.name|escape}} 홈으로">
 {% if s.banner and s.banner != '' %}<div class="hero"><img src="{{s.banner|escape}}" alt=""></div>{% else %}
 <div class="sliceDemo diaryCover" aria-hidden="true">
-  <div class="inkFrame inkFace"><div></div></div>
-  <div class="inkFrame inkCat"><div></div></div>
-  <div class="inkFrame inkCinema"><div></div></div>
+  <div class="inkFrame inkFace">{% if s.bannerCenter and s.bannerCenter != '' %}<img src="{{s.bannerCenter|escape}}" alt="">{% else %}<div></div>{% endif %}</div>
+  <div class="inkFrame inkCat">{% if s.bannerLeft and s.bannerLeft != '' %}<img src="{{s.bannerLeft|escape}}" alt="">{% else %}<div></div>{% endif %}</div>
+  <div class="inkFrame inkCinema">{% if s.bannerRight and s.bannerRight != '' %}<img src="{{s.bannerRight|escape}}" alt="">{% else %}<div></div>{% endif %}</div>
 </div>{% endif %}
 </a>{% endif %}
 <div class="shelves">{% include folders.html %}<div class="wide"><div id="notice"></div><div class="row heading"><h2 id="heading">최근 기록</h2><div id="filters"></div></div><div id="cards"></div><div id="pages"></div></div></div>
