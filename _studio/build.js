@@ -48,7 +48,7 @@ const clean = (html) =>
       img: ["src", "alt", "width", "height", "loading"],
       font: ["size", "color"],
       input: ["checked", "disabled", "type"],
-      iframe: ["src", "allowfullscreen"],
+      iframe: ["src", "allowfullscreen", "referrerpolicy"],
       td: ["colspan", "rowspan"],
     },
     allowedIframeHostnames: ["www.youtube-nocookie.com"],
@@ -63,6 +63,9 @@ const clean = (html) =>
     },
     allowedSchemes: ["http", "https", "mailto"],
     transformTags: {
+      iframe: sanitize.simpleTransform("iframe", {
+        referrerpolicy: "strict-origin",
+      }),
       input: (_, a) => ({
         tagName: "input",
         attribs: {
@@ -99,7 +102,10 @@ for (const p of catalog.posts) {
     meta,
     body,
     thumb: catalog.images.includes(small) ? small : cover,
-    category: catalog.settings.categoryMap?.[p.path] || [meta.categories].flat()[0] || "기타",
+    category:
+      catalog.settings.categoryMap?.[p.path] ||
+      [meta.categories].flat()[0] ||
+      "기타",
   });
 }
 write("_site/catalog.json", JSON.stringify(catalog));
@@ -129,7 +135,9 @@ write(
           "</link><guid>" +
           escape(url + p.url) +
           "</guid><pubDate>" +
-          new Date(Date.parse(p.meta.date || p.date) + 9 * 3600000).toUTCString().replace("GMT", "+0900") +
+          new Date(Date.parse(p.meta.date || p.date) + 9 * 3600000)
+            .toUTCString()
+            .replace("GMT", "+0900") +
           "</pubDate><description>" +
           escape(p.meta.line || p.meta.title) +
           "</description></item>",

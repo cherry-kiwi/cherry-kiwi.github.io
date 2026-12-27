@@ -791,6 +791,10 @@ const clean = (html) =>
     ],
     FORBID_ATTR: ["srcdoc", "name", "id", "contenteditable"],
   });
+DOMPurify.addHook("afterSanitizeAttributes", (n) => {
+  if (n.nodeName === "IFRAME")
+    n.setAttribute("referrerpolicy", "strict-origin");
+});
 DOMPurify.addHook("uponSanitizeElement", (n, { tagName }) => {
   if (
     tagName === "iframe" &&
@@ -1278,11 +1282,11 @@ function tool(k) {
   }
   if (k === "YouTube") {
     const id = prompt("YouTube 주소")?.match(
-      /(?:v=|youtu\.be\/|embed\/)([\w-]{11})/,
+      /(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/,
     )?.[1];
     if (id)
       insert(
-        `<iframe src="https://www.youtube-nocookie.com/embed/${id}" allowfullscreen></iframe>`,
+        `<iframe src="https://www.youtube-nocookie.com/embed/${id}" referrerpolicy="strict-origin" allowfullscreen></iframe>`,
       );
     return;
   }
