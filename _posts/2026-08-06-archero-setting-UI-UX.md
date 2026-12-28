@@ -5,8 +5,9 @@ date: 2026-08-06 00:00:00 +0900
 categories:
   - UI/UX
 tags:
-  - Archero
-  - Setting
+  - 궁수의 전설 2
+  - UIUX
+  - 설정
 ---
 ### 반동
 

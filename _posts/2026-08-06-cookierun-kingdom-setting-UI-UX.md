@@ -5,8 +5,9 @@ date: 2026-08-06 00:00:00 +0900
 categories:
   - UI/UX
 tags:
-  - CookirunKingdom
-  - Setting
+  - 쿠키런 킹덤
+  - UIUX
+  - 설정
 ---
 ### 게임
 

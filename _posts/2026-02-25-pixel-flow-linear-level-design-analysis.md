@@ -5,8 +5,10 @@ date: 2026-02-25 00:00:00 +0900
 categories:
   - Game Analysis
 tags:
-  - PixelFlow
-  - LevelDesign
+  - Pixel Flow
+  - 퍼즐
+  - 난이도
+  - 레벨디자인
 ---
 ## Pixel Flow의 레벨 디자인 분석
 <img src="/assets/images/Analysis/2026-02-25/1.png" width="700">

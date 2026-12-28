@@ -5,8 +5,9 @@ date: 2026-08-06 00:00:00 +0900
 categories:
   - UI/UX
 tags:
-  - MabinogiMobile
-  - Setting
+  - 마비노기 모바일
+  - UIUX
+  - 설정
 ---
 ### 게임
 

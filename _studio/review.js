@@ -73,11 +73,11 @@ function facts(d, title) {
     movie && !places.length
       ? split(d.tags)
           .find((t) =>
-            /^(한국|일본|미국|호주|프랑스|영국|중국|대만|홍콩|독일|인도|이탈리아|캐나다|스페인)영화$/.test(
+            /^(한국|일본|미국|호주|프랑스|영국|중국|대만|홍콩|독일|인도|이탈리아|캐나다|스페인)(영화)?$/.test(
               t,
             ),
           )
-          ?.slice(0, -2)
+          ?.replace(/영화$/, "")
       : "";
   const dates = [...new Set([d.started, d.finished].filter(Boolean))];
   const row = (key) => [fieldName(d.type, key), d[key]];

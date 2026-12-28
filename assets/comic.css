@@ -507,6 +507,12 @@ article,
   background: #f7dae1;
   text-decoration: none;
 }
+.cloudTags a span {
+  color: #8b3851;
+  font-weight: 700;
+  margin-left: 3px;
+  font-variant-numeric: tabular-nums;
+}
 article {
   width: 100%;
   margin: 0;
@@ -1797,9 +1803,6 @@ article .prose p + p {
     font-size: 15px;
     margin-top: 7px;
   }
-  body[data-layout="tags"] .folders {
-    display: none;
-  }
   body[data-layout="tags"] .wide {
     padding: 13px;
   }
@@ -2312,6 +2315,53 @@ body .lockOption input {
 #lockOptions small {
   display: block;
   margin-bottom: 8px;
+}
+
+/* Keep all four main folders and their counts in view on phones. */
+@media (max-width: 780px) {
+  .folders #cats h4 { visibility: hidden; }
+  .folders #cats .roots > a {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 35%;
+    height: 41px;
+    display: flex;
+    flex-direction: row;
+    gap: 5px;
+    border: 0;
+  }
+  .folders #cats .roots > .group {
+    flex: 1 0 25% !important;
+    min-width: 0 !important;
+  }
+  .folders #cats .group > a {
+    grid-template-columns: auto auto;
+    gap: 0 3px;
+    padding: 5px 1px;
+    font-size: clamp(12px, 3.45vw, 14px);
+  }
+  .folders #cats .group > a::before { grid-area: 1 / 1; }
+  .folders #cats .group > a small { grid-area: 1 / 2; }
+  .folders #cats .group > a span {
+    grid-column: 1 / -1;
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .folders #cats .group > button { width: 22px; flex: none; padding: 12px 0; }
+  .folders #cats .group:last-child { border-right: 0; }
+  .folders #cats .group .children a {
+    flex: 1 0 auto;
+    padding: 6px 3px;
+    gap: 3px;
+    font-size: clamp(12px, 3.4vw, 14px);
+  }
+  .folders #cats .children a::before { display: none; }
+  .folders #cats .children a + a { border-left: 1px dashed #cabfc0; }
+}
+@media (max-width: 360px) {
+  .folders #cats .group > button { width: 16px; }
+  .folders #cats .group .children a { flex-direction: column; gap: 0; line-height: 1.35; }
 }
 
 /* 감상 글과 글쓰기 미리보기 */

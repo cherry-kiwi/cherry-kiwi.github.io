@@ -1,5 +1,6 @@
 import { glyph } from "./icons.js";
 import { tree, flat, sep, folderManager } from "./folders.js";
+import { typeFor, priorFolder, mediaTypes, tagKey, tagResolver, tidyTags } from "./taxonomy.js";
 import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
 import { isReview, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
@@ -202,27 +203,36 @@ function info(d) {
 function shelf() {
   const params = new URLSearchParams(location.search),
     tagPage = document.body.dataset.layout === "tags";
-  let cat = current?.category || params.get("cat") || "",
-    tag = params.get("tag") || "",
-    page = Math.max(1, Number(params.get("p")) || 1),
+  const [cat, previousTag] = priorFolder(current?.category || params.get("cat") || "", cats);
+  const tag = tagResolver(tags, true)(params.get("tag") || previousTag || "");
+  // Older multi-speaker links used one tag containing every name.
+  const tagFilter = !tag ? [] : tags.includes(tag) ? [tag] : tag.split("·");
+  const oldGroup = !cats.includes(cat) && ["게임 기획", "감상"].includes(cat);
+  let page = Math.max(1, Number(params.get("p")) || 1),
     list =
       params.get("view") === "list" || document.body.dataset.layout === "blog",
     reverse = params.has("old");
   const search = $("#search"),
     root = (x) => x.split(sep)[0],
-    match = (x, p) => !x || x === p.category || root(p.category) === x;
+    match = (x, p) => {
+      if (oldGroup && x === cat)
+        return cat === "감상"
+          ? mediaTypes.has(p.category)
+          : root(p.category) === "강의·인터뷰" || p.category === "게임 › 기획 분석" || split(p.meta.tags).includes("UIUX");
+      return !x || x === p.category || root(p.category) === x;
+    };
   search.value = params.get("q") || "";
   if (params.has("search")) search.focus();
   const url = (x) => "/?cat=" + encodeURIComponent(x);
   const folders = tree(cats);
-  const link = (x) =>
+  const link = (x, label = x || "전체") =>
     '<a href="' +
     url(x) +
     '" class="' +
     (cat === x ? "active" : "") +
-    '">' +
-    esc(x || "전체") +
-    " <small>" +
+    '"><span>' +
+    esc(label) +
+    "</span> <small>" +
     posts.filter((p) => match(x, p)).length +
     "</small></a>";
   $("#cats").innerHTML =
@@ -239,12 +249,7 @@ function shelf() {
             ' 펼치기" aria-expanded="' +
             (root(cat) === g.name) +
             '">⌄</button><div class="children">' +
-            join(g.kids, (k) =>
-              link(g.name + sep + k.name).replace(
-                ">" + esc(g.name + sep + k.name) + " ",
-                ">" + esc(k.name) + " ",
-              ),
-            ) +
+            join(g.kids, (k) => link(g.name + sep + k.name, k.name)) +
             "</div>"
           : "") +
         "</div>",
@@ -297,6 +302,14 @@ function shelf() {
     };
     return;
   }
+  const counts = new Map();
+  if (tagPage && !tag) {
+    search.placeholder = "태그 검색";
+    search.setAttribute("aria-label", "태그 검색");
+    for (const post of posts)
+      for (const name of split(post.meta.tags))
+        counts.set(name, (counts.get(name) || 0) + 1);
+  }
   $("#notice").innerHTML = join(
     ["notice", "current", "playing", "recommended"].filter((k) => s[k]),
     (k) => "<p>" + esc(s[k]) + "</p>",
@@ -304,6 +317,8 @@ function shelf() {
   function draw() {
     const q = search.value.trim().toLowerCase();
     const u = new URL(location.href);
+    if (cat && cat !== params.get("cat")) u.searchParams.set("cat", cat);
+    if (tag && tag !== params.get("tag")) u.searchParams.set("tag", tag);
     for (const [k, v] of Object.entries({
       q: search.value,
       p: page > 1 ? page : "",
@@ -316,24 +331,25 @@ function shelf() {
     const heading = (t, n) =>
       ($("#heading").innerHTML = esc(t) + " <em>" + n + "</em>");
     if (tagPage && !tag) {
-      search.placeholder = "태그 검색";
+      const query = tagKey(q.replace(/^#+/, ""));
       const visible = tags
-        .filter((t) => t.toLowerCase().includes(q))
-        .sort((a, b) => a.localeCompare(b, "ko"));
+        .filter((t) => tagKey(t).includes(query))
+        .sort((a, b) => ((counts.get(b) || 0) - (counts.get(a) || 0)) || a.localeCompare(b, "ko"));
       heading("태그", visible.length);
       $("#cards").className = "cloudTags";
       $("#cards").innerHTML =
         join(
           visible,
           (t) =>
-            '<a href="?tag=' + encodeURIComponent(t) + '"># ' + esc(t) + "</a>",
+            '<a href="?tag=' + encodeURIComponent(t) + '"># ' + esc(t) +
+            (counts.get(t) > 1 ? " <span>" + counts.get(t) + "</span>" : "") + "</a>",
         ) || "태그가 없어요.";
       return;
     }
     let rows = posts.filter(
       (p) =>
         match(cat, p) &&
-        (!tag || split(p.meta.tags).includes(tag)) &&
+        tagFilter.every((name) => split(p.meta.tags).includes(name)) &&
         JSON.stringify([p.meta, p.body, p.category]).toLowerCase().includes(q),
     );
     if (reverse) rows.reverse();
@@ -863,7 +879,7 @@ function fromPost(p, copy = false) {
     ...m,
     id: copy ? uid() : m.id_archive || uid(),
     title: (copy ? "사본 · " : "") + m.title,
-    type: m.type || (/Analysis|UI/.test(p.category) ? "분석" : "공부"),
+    type: m.type || typeFor(p.category),
     category: p.category,
     tags: split(m.tags).join(", "),
     path: copy ? "" : p.path,
@@ -954,6 +970,11 @@ function arrangeEditor() {
   tagField.placeholder = "쉼표로 구분";
   move(tagBox, tagField, $("#taglist"));
   move(prefs, category, stars, coverRow, work, tagBox, time, help, extra);
+  if (mediaTypes.has(live.category)) {
+    type.className = "chooseCategory";
+    category.after(type);
+    extra.firstElementChild.textContent = "표시 설정";
+  }
   settings.remove();
   if (!live.path || live.lockRev) {
     category.insertAdjacentHTML(
@@ -1032,7 +1053,9 @@ function arrangeEditor() {
 }
 function editor(d) {
   if (!cats.includes(d.category)) {
-    d.category = posts.find((p) => p.path === d.path)?.category || cats[0];
+    const [moved] = priorFolder(d.category || "", cats);
+    d.category = posts.find((p) => p.path === d.path)?.category ||
+      (cats.includes(moved) ? moved : cats[0]);
     alert("기존 분류가 변경됐어요. 발행 전에 카테고리를 확인해 주세요.");
   }
   if (d.path && d.publishedAt === undefined) {
@@ -1102,9 +1125,22 @@ function editor(d) {
     const el = e.target,
       k = el.dataset.key;
     if (k) {
+      const previous = d[k];
       d[k] = el.type === "checkbox" ? el.checked : el.value;
       if (k === "publishedAt") delete d.date;
-      if (k === "type") visibility();
+      if (k === "type") {
+        const choices = mediaTypes.get(d.category);
+        if (choices?.includes(previous)) {
+          const labels = split(d.tags);
+          const i = labels.indexOf(previous);
+          if (i >= 0) {
+            if (choices.includes(d.type)) labels[i] = d.type;
+            else labels.splice(i, 1);
+            $('[data-key="tags"]').value = d.tags = uniq(labels).join(", ");
+          }
+        }
+        visibility();
+      }
       if (k === "category")
         $('[data-act="jumpCat"]').textContent = d.category + " ⌄";
       if (k === "work") {
@@ -1817,7 +1853,7 @@ ${
     }
     live.publishedAt = t.value;
     live.category = $("#pubcat").value;
-    live.tags = split($("#pubtags").value).join(", ");
+    live.tags = tidyTags($("#pubtags").value, tags);
     for (const k of ["category", "tags", "publishedAt"])
       $('[data-key="' + k + '"]').value = live[k];
     m.close();
@@ -1946,14 +1982,11 @@ async function action(e) {
   switch (a) {
     case "start": {
       if (!cats.includes(v)) return;
-      const type =
-        v
-          .split(sep)
-          .reverse()
-          .find((x) => types.includes(x)) || "기타";
+      const type = typeFor(v);
       return editor({
         type,
         category: v,
+        tags: mediaTypes.has(v) ? type : "",
         id: uid(),
         head: c.head,
         files: {},

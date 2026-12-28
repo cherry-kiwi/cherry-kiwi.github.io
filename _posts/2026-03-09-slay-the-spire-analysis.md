@@ -5,8 +5,13 @@ date: 2026-03-09 00:00:00 +0900
 categories:
   - Game Analysis
 tags:
-  - SlayTheSpire
-  - LevelDesign
+  - Slay the Spire
+  - 로그라이크
+  - 덱빌딩
+  - 맵 설계
+  - 리스크
+  - 보상
+  - 레벨디자인
 ---
 ## 리스크와 보상을 조절하는 맵 시스템 분석
 ### 0. 개요

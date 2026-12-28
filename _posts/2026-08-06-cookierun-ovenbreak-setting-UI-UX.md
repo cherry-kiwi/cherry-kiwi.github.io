@@ -5,8 +5,9 @@ date: 2026-08-06 00:00:00 +0900
 categories:
   - UI/UX
 tags:
-  - CookirunOvenbreak
-  - Setting
+  - 쿠키런 오븐브레이크
+  - UIUX
+  - 설정
 ---
 ### 계정
 

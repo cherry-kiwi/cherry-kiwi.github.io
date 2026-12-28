@@ -5,7 +5,8 @@ date: 2026-08-06 00:00:00 +0900
 categories:
   - UI/UX
 tags:
-  - LegendOfMushroom
-  - Setting
+  - 버섯커 키우기
+  - UIUX
+  - 설정
 ---
 <img src="/assets/images/UIUX/legendOfMushroom/setting/File.png" width="700">

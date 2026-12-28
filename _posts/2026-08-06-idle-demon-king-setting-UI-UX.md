@@ -5,8 +5,9 @@ date: 2026-08-06 00:00:00 +0900
 categories:
   - UI/UX
 tags:
-  - IdleDemonKing
-  - Setting
+  - 악마왕 키우기
+  - UIUX
+  - 설정
 ---
 <img src="/assets/images/UIUX/idleDemonKing/setting/IMG_0365.PNG" width="700">
 <img src="/assets/images/UIUX/idleDemonKing/setting/IMG_0366.PNG" width="700">
