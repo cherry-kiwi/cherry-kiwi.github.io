@@ -3,7 +3,7 @@ import { tree, flat, sep, folderManager } from "./folders.js";
 import { typeFor, priorFolder, mediaTypes, tagKey, tagResolver, tidyTags } from "./taxonomy.js";
 import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
-import { isReview, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
+import { isReview, isFilmOrDrama, reviewScore, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import {
@@ -182,6 +182,10 @@ function theme(t) {
 }
 function rating(n) {
   return n ? "★ " + Number(n).toFixed(1) : "";
+}
+function cardRating(meta) {
+  if (meta.lockRev) return "";
+  return isFilmOrDrama(meta) ? reviewScore(meta) : rating(meta.rating);
 }
 function info(d) {
   const heading = [d.work, rating(d.rating)].filter(Boolean).join("　");
@@ -396,7 +400,7 @@ function shelf() {
           (p.meta.pin ? "◆ " : "") +
           esc(p.meta.title) +
           "</strong>" +
-          rating(p.meta.rating) +
+          cardRating(p.meta) +
           "</div></a>"
         );
       }) || "<p>아직 기록이 없습니다.</p>";
@@ -526,7 +530,9 @@ function panel(title, html) {
 }
 function row(p) {
   const i = posts.indexOf(p);
-  return `<div class="entry"><a href="${esc(p.url)}">${esc(p.meta.title)}<small>　${p.date} · ${esc(p.category)}　${rating(p.meta.rating)}</small></a>${btn("edit:" + i, "수정")}${btn("copy:" + i, "복제")}${btn("delete:" + i, "삭제")}</div>`;
+  const score = cardRating(p.meta);
+  const film = isFilmOrDrama(p.meta);
+  return `<div class="entry"><a href="${esc(p.url)}">${esc(p.meta.title)}<small>　${p.date} · ${esc(p.category)}${film ? "" : "　" + score}</small>${film ? score : ""}</a>${btn("edit:" + i, "수정")}${btn("copy:" + i, "복제")}${btn("delete:" + i, "삭제")}</div>`;
 }
 async function status(sha) {
   const el = $("#deploy");

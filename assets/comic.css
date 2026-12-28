@@ -2455,6 +2455,47 @@ article.reviewPost {
 .reviewScore .half { position: absolute; inset: 0; clip-path: inset(0 50% 0 0); }
 .reviewScore strong { font-size: 21px; font-weight: 900; margin-left: 9px; white-space: nowrap; }
 .reviewScore small { display: inline; font-size: 13px; font-weight: 400; color: #645961; margin: 0 0 0 4px; }
+.reviewScore strong.unrated { font-size: 15px; font-weight: 600; color: #71646b; }
+.reviewScore:has(.unrated) svg { opacity: .58; }
+
+/* Film and drama cards align scores along the bottom of each grid row. */
+.grid .card:has(.reviewScore),
+.grid .card .copy:has(.reviewScore) {
+  display: flex;
+  flex-direction: column;
+}
+.grid .card .copy:has(.reviewScore) { flex: 1; }
+.card .copy:has(.reviewScore) { container: score-card / inline-size; }
+:is(.card, .entry) .reviewScore {
+  margin-top: auto;
+  padding-top: 8px;
+  justify-content: flex-start;
+  gap: 1px;
+  flex-wrap: nowrap;
+  color: var(--ink);
+}
+:is(.card, .entry) .reviewScore svg { width: 16px; height: 16px; }
+:is(.card, .entry) .reviewScore strong {
+  display: inline;
+  overflow: visible;
+  margin: 0 0 0 6px;
+  font-size: 15px;
+  letter-spacing: 0;
+  line-height: 1.15;
+}
+:is(.card, .entry) .reviewScore strong.unrated { font-size: 13px; }
+:is(.card, .entry) .reviewScore small { margin: 0; font-size: 12px; }
+@container score-card (max-width: 175px) {
+  .card .reviewScore svg { width: 13px; height: 13px; }
+  .card .reviewScore strong { font-size: 14px; margin-left: 4px; }
+  .card .reviewScore strong.unrated, .card .reviewScore small { font-size: 12px; }
+}
+@container score-card (max-width: 112px) {
+  .card .reviewScore { gap: 0; }
+  .card .reviewScore svg { width: 11px; height: 11px; }
+  .card .reviewScore strong { margin-left: 3px; font-size: 13px; }
+  .card .reviewScore small { font-size: 11px; }
+}
 .reviewOverview dl {
   display: grid;
   grid-template-columns: max-content minmax(0,1fr);

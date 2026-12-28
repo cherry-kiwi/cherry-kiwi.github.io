@@ -36,8 +36,13 @@ export function reviewBody(html, d) {
     .replace(empty, "");
 }
 
-function stars(n) {
-  if (!(n > 0 && n <= 5)) return "";
+export const isFilmOrDrama = (d) => d.type === "영화" || d.type === "드라마";
+
+export function reviewScore(d) {
+  const value = Number(d.rating);
+  const rated = value > 0 && value <= 5 && Number.isInteger(value * 2);
+  if (!rated && !isFilmOrDrama(d)) return "";
+  const n = rated ? value : 0;
   const star = (fill, half = false) =>
     '<svg aria-hidden="true" viewBox="0 0 24 24"' +
     (half ? ' class="half"' : "") +
@@ -52,15 +57,11 @@ function stars(n) {
       (n === i + 0.5 ? star("#ed96ae", true) : "") +
       "</span>",
   ).join("");
-  return (
-    '<div class="reviewScore" aria-label="5점 만점에 ' +
-    n +
-    '점">' +
-    icons +
-    "<strong>" +
-    n.toFixed(1) +
-    "<small> / 5</small></strong></div>"
-  );
+  const label = rated ? `5점 만점에 ${n}점` : "미평가";
+  const text = rated
+    ? `<strong>${n.toFixed(1)}<small> / 5</small></strong>`
+    : '<strong class="unrated">미평가</strong>';
+  return `<div class="reviewScore" role="img" aria-label="${label}">${icons}${text}</div>`;
 }
 
 function facts(d, title) {
@@ -140,7 +141,7 @@ export function reviewHeader(d) {
       '"></figure>'
     : "";
   const details =
-    stars(Number(d.rating)) +
+    reviewScore(d) +
     facts(d, title) +
     (d.line ? '<p class="reviewLine">' + escape(d.line) + "</p>" : "");
   const summary =

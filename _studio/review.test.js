@@ -1,7 +1,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { marked } from "marked";
-import { reviewHeader, reviewBody, reviewTemplate } from "./review.js";
+import { reviewHeader, reviewBody, reviewScore, reviewTemplate } from "./review.js";
+
+for (const type of ["영화", "드라마"]) {
+  test(type + " uses the same five-star score on cards and in the header", () => {
+    for (let rating = 0.5; rating <= 5; rating += 0.5) {
+      const d = { type, rating };
+      const html = reviewScore(d);
+      assert.ok(reviewHeader(d).includes(html));
+      assert.equal(html.match(/<span>/g).length, 5);
+      assert.equal((html.match(/class="half"/g) || []).length, rating % 1 ? 1 : 0);
+      assert.equal(html.match(/fill="#ed96ae"/g).length, Math.ceil(rating));
+      assert.ok(html.includes(rating.toFixed(1) + "<small> / 5</small>"));
+    }
+  });
+  test(type + " distinguishes an unrated work from a numeric score", () => {
+    for (const rating of [undefined, null, "", 0, "0"]) {
+      const html = reviewScore({ type, rating });
+      assert.equal(html.match(/<span>/g).length, 5);
+      assert.match(html, /aria-label="미평가"/);
+      assert.doesNotMatch(html, /#ed96ae|0\.0|NaN|\/ 5/);
+    }
+  });
+}
 
 test("movie headings, half stars, genre, country and dates", () => {
   const html = reviewHeader({
