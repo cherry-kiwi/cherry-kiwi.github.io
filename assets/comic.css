@@ -464,7 +464,7 @@ article,
 .copy small {
   margin: 0;
   white-space: nowrap;
-  font: bold italic 12px Georgia;
+  font: bold 12px var(--font);
 }
 .card strong {
   font-size: 18px;
@@ -1094,7 +1094,7 @@ header .compose,
   background: #f5d0db;
 }
 .copy small {
-  font: bold italic 13px Georgia;
+  font-size: 13px;
 }
 .card strong {
   font-size: 19px;
@@ -1172,7 +1172,8 @@ body[data-layout="tags"] .grid {
   font-weight: 700;
 }
 .entryBar time {
-  font: bold italic 15px Georgia;
+  font: bold 15px var(--font);
+  word-spacing: 0.25em;
 }
 #crumb {
   margin: 28px 0 7px;
@@ -1181,6 +1182,24 @@ article h1 {
   font-size: clamp(24px, 3vw, 36px);
   line-height: 1.35;
   letter-spacing: -1.5px;
+  margin-bottom: 12px;
+}
+article .facts {
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+article .facts > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+article .facts :is(p, small) {
+  margin: 0;
+}
+article .prose > :first-child,
+article .prose > .text > :first-child {
+  margin-top: 0;
 }
 article .prose {
   line-height: 2;

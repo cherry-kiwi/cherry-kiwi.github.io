@@ -182,15 +182,21 @@ function rating(n) {
   return n ? "★ " + Number(n).toFixed(1) : "";
 }
 function info(d) {
-  return `<div class="facts">${d.cover ? `<img src="${esc(d.cover)}" alt="표지">` : ""}<div><strong>${esc(d.work)}　${rating(d.rating)}</strong>
- <p>${esc(d.line)}</p><small>${join(
-   Object.keys(fields).filter((k) => d[k] && !["work", "line"].includes(k)),
-   (k) => esc(fields[k] + " " + d[k]) + "　",
- )}${join(
-   ["best", "again", "favorite"].filter((k) => d[k]),
-   (k) => "♥ " + flags[k] + " ",
- )}</small>
-</div></div>`;
+  const heading = [d.work, rating(d.rating)].filter(Boolean).join("　");
+  const details = [
+    ...Object.keys(fields)
+      .filter((k) => d[k] && !["work", "line"].includes(k))
+      .map((k) => fields[k] + " " + d[k]),
+    ...["best", "again", "favorite"].filter((k) => d[k]).map((k) => "♥ " + flags[k]),
+  ].join("　");
+  const rows = [
+    heading && `<strong>${esc(heading)}</strong>`,
+    d.line && `<p>${esc(d.line)}</p>`,
+    details && `<small>${esc(details)}</small>`,
+  ].filter(Boolean).join("");
+  if (!rows && !d.cover) return "";
+  const cover = d.cover ? `<img src="${esc(d.cover)}" alt="표지">` : "";
+  return `<div class="facts">${cover}${rows ? `<div>${rows}</div>` : ""}</div>`;
 }
 function shelf() {
   const params = new URLSearchParams(location.search),
