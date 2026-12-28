@@ -2313,3 +2313,208 @@ body .lockOption input {
   display: block;
   margin-bottom: 8px;
 }
+
+/* 감상 글과 글쓰기 미리보기 */
+article.reviewPost {
+  container: review / inline-size;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.reviewPost .entryBar {
+  margin-bottom: 26px;
+  font-weight: 600;
+}
+.reviewPost .entryBar time {
+  font-size: 14px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.reviewPost .entryBar #crumb {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: #b599a0;
+}
+.reviewPost #crumb a { color: #211e21; text-decoration: none; }
+.reviewPost #crumb a:last-child { color: #9c405d; font-weight: 700; }
+.reviewPost #crumb a:hover { text-decoration: underline; }
+.reviewPost #crumb svg { width: 17px; height: 17px; fill: #e8b5c3; color: #211e21; }
+.reviewPost #back { display: inline-block; margin-top: 14px; font-size: 14px; }
+.reviewHeader {
+  padding: 0 0 27px;
+  border-bottom: 3px double #211e21;
+  margin: 0 0 22px;
+}
+.reviewHeader h1 {
+  margin: 0;
+  font-size: clamp(28px, 4.7cqw, 36px);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: -1.25px;
+  text-wrap: balance;
+}
+.reviewOriginal {
+  display: block;
+  color: #645961;
+  font-size: 16px;
+  letter-spacing: .01em;
+  line-height: 1.35;
+  margin-top: 4px;
+}
+.reviewOverview {
+  margin-top: 23px;
+  display: flex;
+  align-items: center;
+  gap: clamp(26px, 4.4cqw, 42px);
+}
+.reviewOverview > div { min-width: 0; }
+.reviewCover {
+  flex: 0 0 18%;
+  position: relative;
+  margin: 0;
+  border: 1.5px solid #211e21;
+  box-shadow: 3px 3px #211e21;
+  background: #fdfaf6;
+}
+.reviewCover img { display: block; width: 100%; height: auto; margin: 0; }
+.reviewCover::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 66px;
+  height: 17px;
+  background:
+    repeating-linear-gradient(90deg,#cf77842d 0 5px,transparent 5px 10px),
+    repeating-linear-gradient(#cf77842d 0 5px,transparent 5px 10px),#ffe7edda;
+  border-inline: 1px dashed #fff8;
+  transform: translateX(-50%) rotate(-6deg);
+  box-shadow: 0 1px 1px #3223;
+}
+.reviewScore {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.reviewScore:not(:last-child) { margin-bottom: 15px; }
+.reviewScore > span { position: relative; }
+.reviewScore svg { display: block; width: 21px; height: 21px; }
+.reviewScore .half { position: absolute; inset: 0; clip-path: inset(0 50% 0 0); }
+.reviewScore strong { font-size: 21px; font-weight: 900; margin-left: 9px; white-space: nowrap; }
+.reviewScore small { display: inline; font-size: 13px; font-weight: 400; color: #645961; margin: 0 0 0 4px; }
+.reviewOverview dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0,1fr);
+  gap: 4px 20px;
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 0;
+}
+.reviewOverview dt { color: #645961; font-weight: 600; }
+.reviewOverview dd { font-weight: 400; margin: 0; }
+.reviewLine { margin: 10px 0 0; font-size: 16px; line-height: 1.5; }
+.reviewLine:first-child { margin: 0; }
+.reviewPost .prose { line-height: 1.9; letter-spacing: -.22px; }
+.reviewPost .prose p { margin: 0; }
+.reviewPost .prose p + p { margin-top: 12px; }
+.reviewPost .prose :is(h2,.reviewFold > summary) {
+  padding: 0;
+  border: none;
+  font-size: 21px;
+  letter-spacing: -.65px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  line-height: 1.4;
+  font-weight: 900;
+  margin: 0 0 10px;
+}
+.reviewPost .prose h2:not(:first-child),
+.reviewPost .prose .reviewFold + .reviewFold { margin-top: 26px; }
+.reviewPost .prose h2::before {
+  content: "";
+  width: 21px;
+  height: 21px;
+  flex: none;
+  margin: 0;
+  border: none;
+  transform: none;
+  background: url("/assets/flower.svg") center / contain no-repeat;
+}
+.reviewPost .prose :is(h2,.reviewFold > summary)::after {
+  content: "";
+  height: 2px;
+  flex: 1;
+  margin-left: 6px;
+  background: radial-gradient(circle,#686065 .85px,transparent 1px) left center/6px 2px repeat-x;
+}
+.reviewPost .prose details { margin: 0; border: 0; border-bottom: 1px dashed #dacfd1; }
+.reviewPost .prose details[open] { padding-bottom: 12px; }
+.reviewPost .prose .reviewFold { border: none; }
+.reviewPost .prose summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  list-style: none;
+  padding: 9px 0;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.reviewPost .prose summary::-webkit-details-marker { display: none; }
+.reviewPost .prose summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: 0 3px;
+  flex: none;
+  border: solid;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.reviewPost .prose details[open] > summary::before { transform: rotate(45deg); }
+.reviewPost .prose .reviewFold > summary {
+  padding-left: 30px;
+  background: url("/assets/flower.svg") left center / 21px no-repeat;
+}
+.reviewPost .prose .reviewFold > summary::before { order: 1; }
+.reviewPost .prose summary:hover { color: #9c405d; }
+.reviewPost .prose p:has(> small:only-child) {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px dashed #beb3b7;
+  font-size: 16px;
+}
+.reviewPost .prose p > small:only-child { font-size: 14px; }
+.reviewPost .prose small a { color: #645961; text-decoration: none; }
+.reviewPost .prose small a:hover { text-decoration: underline; }
+@container review (max-width: 550px) {
+  .reviewPost .entryBar { margin-bottom: 21px; padding-bottom: 11px; }
+  .reviewPost .entryBar :is(#crumb,time) { font-size: 13px; gap: 6px; }
+  .reviewHeader { padding-bottom: 21px; margin-bottom: 18px; }
+  .reviewHeader h1 { font-size: 25px; letter-spacing: -.85px; }
+  .reviewOriginal { font-size: 13px; margin-top: 3px; }
+  .reviewOverview { margin-top: 18px; gap: 18px; }
+  .reviewCover { flex-basis: 32%; box-shadow: 2px 2px #211e21; }
+  .reviewCover::before { height: 13px; width: 44px; top: -6px; }
+  .reviewScore { gap: 1px; }
+  .reviewScore:not(:last-child) { margin-bottom: 10px; }
+  .reviewScore svg { width: 16px; height: 16px; }
+  .reviewScore strong { font-size: 17px; margin-left: 7px; }
+  .reviewScore small { font-size: 12px; }
+  .reviewOverview dl { font-size: 13px; gap: 2px 10px; line-height: 1.48; }
+  .reviewPost .prose { font-size: 16px; line-height: 1.82; }
+  .reviewPost .prose :is(h2,.reviewFold > summary) { font-size: 18px; gap: 7px; margin-bottom: 8px; }
+  .reviewPost .prose h2::before { width: 19px; height: 19px; }
+  .reviewPost .prose .reviewFold > summary { background-size: 19px; padding-left: 26px; }
+  .reviewPost .prose summary { font-size: 15px; }
+}
+@container review (max-width: 260px) {
+  .reviewOverview { gap: 12px; }
+  .reviewScore svg { width: 13px; height: 13px; }
+  .reviewScore strong { margin-left: 3px; font-size: 15px; }
+  .reviewOverview dl { gap: 2px 6px; }
+}

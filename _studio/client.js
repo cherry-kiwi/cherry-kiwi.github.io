@@ -2,6 +2,7 @@ import { glyph } from "./icons.js";
 import { tree, flat, sep, folderManager } from "./folders.js";
 import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
+import { isReview, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import {
@@ -1160,10 +1161,16 @@ function editor(d) {
   }, localInterval);
 }
 function visibility() {
+  $(".preferences .fields").previousElementSibling.textContent = "작품 정보　·　" + live.type;
+  for (const k of ["director", "year", "episode", "studio"]) {
+    const input = $('[data-key="' + k + '"]');
+    input.parentElement.firstChild.nodeValue = fieldName(live.type, k);
+    if (k === "year") input.placeholder = live.type === "영화" ? "1975 · 호주" : "";
+  }
   for (const [k, ts] of Object.entries({
     developer: ["게임", "분석"],
     hours: ["게임", "분석"],
-    director: ["영화", "드라마", "애니"],
+    director: ["영화", "드라마", "애니", "만화"],
     episode: ["드라마", "애니", "만화", "게임"],
   }))
     $('[data-key="' + k + '"]').parentElement.hidden = !ts.includes(live.type);
@@ -1719,11 +1726,17 @@ function protectedPage(p) {
     try {
       const data = await readProtected(p, password);
       const template = document.createElement("template");
-      template.innerHTML = clean(marked.parse(data.body));
+      template.innerHTML = clean(reviewBody(marked.parse(data.body), data));
       showImagesFor(template.content, data.files);
       input.value = "";
       root.replaceChildren(template.content);
-      if (data.work || data.line || data.rating)
+      const article = root.closest("article");
+      if (isReview(data)) {
+        article.classList.add("reviewPost");
+        $("h1", article).hidden = true;
+        $("#info").innerHTML = reviewHeader({ ...data, title: p.meta.title });
+        showImagesFor($("#info"), data.files);
+      } else if (data.work || data.line || data.rating)
         $("#info").innerHTML = info(data);
       $("#postTags").textContent = split(data.tags)
         .map((x) => "# " + x)
@@ -1734,6 +1747,8 @@ function protectedPage(p) {
           root.replaceChildren(form);
           status.textContent = "";
           $("#info").replaceChildren();
+          article.classList.remove("reviewPost");
+          $("h1", article).hidden = false;
           $("#postTags").replaceChildren();
         },
         { once: true },
@@ -1942,7 +1957,7 @@ async function action(e) {
         id: uid(),
         head: c.head,
         files: {},
-        body: s.template || templates[type] || "",
+        body: s.template || templates[type] || (isReview({ type }) ? reviewTemplate : ""),
         source: false,
       });
     }
@@ -2096,9 +2111,13 @@ async function action(e) {
       mode();
       break;
     case "preview": {
+      const intro = isReview(live)
+        ? '<article class="reviewPost">' + reviewHeader(live)
+        : `<article><h1>${esc(live.title || live.work)}</h1>${info(live)}`;
+      const body = clean(reviewBody(marked.parse(live.body), live));
       const m = modal(
         "미리보기",
-        `<article><h1>${esc(live.title || live.work)}</h1>${info(live)}<div class="prose">${clean(marked.parse(live.body))}</div></article>`,
+        `${intro}<div class="prose">${body}</div></article>`,
       );
       showImages(m);
       break;
@@ -2187,7 +2206,12 @@ async function init() {
   if (current && $("#info")) {
     shelf();
     if (current.meta.lockRev) protectedPage(current);
-    if (
+    else if (isReview(current.meta)) {
+      const crumb = $("#crumb");
+      crumb.insertAdjacentHTML("afterbegin", glyph("folder"));
+      $(".entryBar").prepend(crumb);
+      $("#postTags").after($("#back"));
+    } else if (
       current.meta.work ||
       current.meta.line ||
       current.meta.rating ||

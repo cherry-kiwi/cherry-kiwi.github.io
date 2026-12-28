@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { build } from "esbuild";
 import sanitize from "sanitize-html";
 import { parse } from "./shared.js";
+import { isReview, reviewBody, reviewHeader } from "./review.js";
 import { marked } from "marked";
 const read = (p) => fs.readFileSync(p, "utf8"),
   write = fs.writeFileSync;
@@ -82,14 +83,19 @@ for (const p of catalog.posts) {
     "_site" +
     decodeURIComponent(p.url) +
     (p.url.endsWith("/") ? "index.html" : "");
-  const raw = read(file);
+  let raw = read(file);
+  if (isReview(meta) && !meta.lockRev) {
+    raw = raw.replace("<article>", '<article class="reviewPost">')
+      .replace(/<!--BEGIN-INTRO-->[\s\S]*?<!--END-INTRO-->/,
+        () => '<div id="info">' + reviewHeader(meta) + '</div>');
+  }
   if (!raw.includes("<!--BEGIN-BODY-->") || !raw.includes("<!--END-BODY-->"))
     throw Error("Missing post boundaries " + file);
   const page = raw.replace(
     /<!--BEGIN-BODY-->([\s\S]*?)<!--END-BODY-->/,
     (_, html) =>
       '<main class="text">' +
-      clean(meta.archive_edit ? marked.parse(body) : html) +
+      clean(reviewBody(meta.archive_edit ? marked.parse(body) : html, meta)) +
       "</main>",
   );
   write(file, page);
