@@ -89,12 +89,20 @@ async function endOtherSession() {
 }
 function rememberExpiry(expires) {
   if (!Number.isFinite(expires)) return;
+  clearTimeout(expiryTimer);
   verifiedUntil = expires;
   localStorage.setItem(ownerKey, String(expires));
-  expiryTimer = setTimeout(() => {
+  // Browser timers overflow at ~24.8 days. Recheck the deadline in chunks.
+  function tick() {
+    const remaining = expires - Date.now();
+    if (remaining > 0) {
+      expiryTimer = setTimeout(tick, Math.min(remaining, 2_000_000_000));
+      return;
+    }
     if (sharedUntil() === expires) localStorage.removeItem(ownerKey);
     endOtherSession().catch(warn);
-  }, Math.max(0, expires - Date.now()));
+  }
+  tick();
 }
 function syncTabs() {
   const until = sharedUntil();
@@ -465,13 +473,31 @@ function shelf() {
           (score ? "</div></div>" : "</div></a>")
         );
       }) || "<p>아직 기록이 없습니다.</p>";
-    $("#pages").innerHTML =
-      total > 1
-        ? join(
-            Array.from({ length: total }, (_, i) => i + 1),
-            (n) => btn("pg:" + n, n, n === page ? "active" : ""),
-          )
-        : "";
+    const pager = $("#pages");
+    pager.replaceChildren();
+    if (total > 1) {
+      pager.setAttribute("aria-label", "페이지 이동");
+      const add = (n, text, label, arrow = false) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.setAttribute("aria-label", label);
+        if (arrow) button.disabled = n < 1 || n > total || n === page;
+        else if (n === page) {
+          button.className = "active";
+          button.setAttribute("aria-current", "page");
+        }
+        button.dataset.act = "pg:" + n;
+        pager.append(button);
+      };
+      add(1, "<<", "첫 페이지", true);
+      add(page - 1, "<", "이전 페이지", true);
+      const start = Math.max(1, Math.min(page - 2, total - 4));
+      for (let i = start; i <= Math.min(start + 4, total); i++)
+        add(i, i, i + "페이지");
+      add(page + 1, ">", "다음 페이지", true);
+      add(total, ">>", "마지막 페이지 (" + total + ")", true);
+    }
   }
   search.oninput = () => {
     page = 1;
@@ -2476,6 +2502,7 @@ async function init() {
       const previous = sharedUntil();
       if (session.ticket || previous > Date.now()) {
         verified = await call("/session");
+        if (verified.cookie) delete session.ticket;
         if (previous && previous !== sharedUntil()) {
           // Ignore an in-flight result if another tab logged out or switched sessions.
           delete session.ticket;

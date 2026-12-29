@@ -96,8 +96,9 @@ header nav a { font-weight: 600; }
 .list .card .copy > strong { margin-top: 6px; }
 #pages button, .cloudTags a { border: 1px solid var(--rule); border-radius: 6px; background: white; }
 #pages button.active, .cloudTags a:hover { border-color: #e6b6c5; background: var(--petal); color: var(--berry); }
-#pages { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
-#pages button { margin: 0; min-width: 34px; }
+#pages { display: flex; gap: clamp(2px, .8vw, 5px); justify-content: center; }
+#pages button { flex: 0 1 36px; margin: 0; min-width: 0; padding-inline: 0; font-variant-numeric: tabular-nums; }
+#pages button:disabled { opacity: .42; cursor: default; }
 body[data-layout="tags"] .heading, .recentItem, .entry { border-bottom: 1px solid var(--rule); }
 .recentThumb { border: 1px solid var(--rule); border-radius: 6px; }
 #admin:not(.dashboard) .entry button, #admin #find, #admin #state, #admin .types button {
@@ -149,7 +150,7 @@ body[data-layout="tags"] .heading, .recentItem, .entry { border-bottom: 1px soli
   .dashboard .tabs { gap: 5px; }
   .dashboard .tabs > button, .tabs .more summary { padding-inline: 8px; }
   .shelves article { padding-inline: 15px; }
-  #pages button { min-width: 32px; }
+  #pages button { min-height: 36px; font-size: 12px; }
 }
 @media (max-width: 370px) {
   .folders #cats .group > a span { font-size: 11px; }
@@ -250,6 +251,14 @@ body[data-layout="tags"] .heading, .recentItem, .entry { border-bottom: 1px soli
   background: radial-gradient(ellipse 33% 49% at var(--spot, 46%) 50%, white 53%, transparent);
 }
 .diaryCover .inkCinema { --spot: 54%; }
+.diaryCover .inkCinema:has(>img[src*="/banner-simple-"]) {
+  --tile: clamp(15px, 2.25vw, 26px);
+  --dot: clamp(1.5px, .23vw, 2.7px);
+  --spots: #e9b6c2 var(--dot), transparent calc(var(--dot) + .6px);
+  background: radial-gradient(circle at 25% 25%, var(--spots)),
+              radial-gradient(circle at 75% 75%, var(--spots)), #fff8fa;
+  background-size: var(--tile) var(--tile);
+}
 
 #admin .pickTree:not([hidden]) { display: grid; gap: 10px; margin: 20px 0; }
 #admin .pickTree details, #admin .pickTree > button {

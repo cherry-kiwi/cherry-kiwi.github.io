@@ -319,6 +319,79 @@ function checkThrottle(r, exchangePending = false) {
   );
 }
 const sessionCookie = "__Host-taste-owner";
+const day = 86400000;
+const lifetime = 400 * day;
+// Existing rows contain opaque GitHub tokens. For expiring grants keep both
+// rotating credentials together so they can be swapped in a single D1 write.
+function storedGrant(result) {
+  if (!result.refresh_token) return result.access_token;
+  const now = Date.now();
+  return JSON.stringify({
+    access: result.access_token,
+    refresh: result.refresh_token,
+    accessUntil: now + Number(result.expires_in) * 1000,
+    refreshUntil: now + Number(result.refresh_token_expires_in) * 1000,
+  });
+}
+async function ownerGrant(db, id, e) {
+  for (let i = 0; i < 22; i++) {
+    const row = await db(
+      "SELECT token,expires FROM sessions WHERE id=? AND expires>?", id, Date.now(),
+    ).first();
+    if (!row?.token?.startsWith("{")) return row;
+    const original = row.token;
+    const grant = JSON.parse(original);
+    if (grant.accessUntil > Date.now() + 60000)
+      return { token: grant.access, expires: row.expires };
+    if (grant.refreshUntil <= Date.now()) {
+      await db("DELETE FROM sessions WHERE id=? AND token=?", id, original).run();
+      return;
+    }
+    // A one-use refresh token can only be redeemed by one tab at a time.
+    // The lease also lets another Worker recover after an interrupted request.
+    if (grant.busyUntil > Date.now()) {
+      await new Promise(resolve => setTimeout(resolve, 250));
+      continue;
+    }
+    const lease = JSON.stringify({ ...grant, busyUntil: Date.now() + 20000 });
+    const swap = (before, after) => db(
+      "UPDATE sessions SET token=? WHERE id=? AND token=? AND expires>? RETURNING expires",
+      after, id, before, Date.now(),
+    ).first();
+    if (!(await swap(original, lease))) continue;
+    try {
+      const r = await fetch("https://github.com/login/oauth/access_token", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "taste-archive",
+        },
+        body: new URLSearchParams({
+          client_id: e.CLIENT_ID, client_secret: e.CLIENT_SECRET,
+          grant_type: "refresh_token", refresh_token: grant.refresh,
+        }).toString(),
+        signal: AbortSignal.timeout(12000),
+      });
+      checkThrottle(r);
+      const result = await r.json();
+      if (["bad_refresh_token", "invalid_grant", "expired_token"].includes(result.error)) {
+        await db("DELETE FROM sessions WHERE id=? AND token=?", id, lease).run();
+        return;
+      }
+      if (!r.ok || !result.access_token || !result.refresh_token)
+        fail("GitHub 인증을 갱신하지 못했어요. 잠시 후 다시 시도해 주세요.", 503);
+      const updated = await swap(lease, storedGrant(result));
+      if (!updated) return; // Logged out during the exchange.
+      return { token: result.access_token, expires: updated.expires };
+    } catch (error) {
+      await swap(lease, original);
+      if (error.status === 429) throw error;
+      fail("GitHub 인증을 갱신하지 못했어요. 잠시 후 다시 시도해 주세요.", 503);
+    }
+  }
+  fail("다른 탭에서 인증을 갱신 중이에요. 잠시 후 다시 시도해 주세요.", 503);
+}
 function setSessionCookie(headers, id, expires) {
   const seconds = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
   headers["Set-Cookie"] = sessionCookie + "=" + id +
@@ -376,7 +449,7 @@ async function handle(request, e, headers) {
   const cookie = request.headers.get("Cookie")?.split(/;\s*/)
     .find(part => part.startsWith(sessionCookie + "="))?.slice(sessionCookie.length + 1);
   const bearer = request.headers.get("Authorization")?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1];
-  let id = bearer || (uuid.test(cookie) ? cookie : undefined), token, expires;
+  let id = bearer || (uuid.test(cookie) ? cookie : undefined), token, expires, grant;
   if (route === "/exchange") {
     check(d.code && d.verifier);
     const r = await fetch("https://github.com/login/oauth/access_token", {
@@ -412,15 +485,13 @@ async function handle(request, e, headers) {
       );
     }
     token = result.access_token;
+    grant = storedGrant(result);
   } else if (route === "/logout") {
     if (id) await db("DELETE FROM sessions WHERE id=? OR id=?", id, uuid.test(cookie) ? cookie : id).run();
     setSessionCookie(headers, "", 0);
     return {};
   } else if (id) {
-    const row = await db(
-      "SELECT token,expires FROM sessions WHERE id=? AND expires>?",
-      id, Date.now(),
-    ).first();
+    const row = await ownerGrant(db, id, e);
     token = row?.token;
     expires = row?.expires;
   }
@@ -456,12 +527,12 @@ async function handle(request, e, headers) {
     if (!(await gh(repo)).permissions?.push)
       fail("저장소 쓰기 권한이 없습니다", 403);
     id = crypto.randomUUID();
-    expires = Date.now() + 6 * 3600000;
+    expires = Date.now() + lifetime;
     await db("DELETE FROM sessions WHERE expires<=?", Date.now()).run();
     await db(
       "INSERT INTO sessions VALUES(?,?,?)",
       id,
-      token,
+      grant,
       expires,
     ).run();
     setSessionCookie(headers, id, expires);
@@ -470,9 +541,18 @@ async function handle(request, e, headers) {
   if (route.startsWith("/drafts/")) return draftAPI(db, e.OWNER_ID, route, d);
   if (route.startsWith("/watchlist/")) return watchlistAPI(db, e.OWNER_ID, route, d);
   if (route === "/session") {
-    // Migrate a pre-existing tab after owner verification without extending its lifetime.
-    if (bearer && cookie !== id && expires) setSessionCookie(headers, id, expires);
-    return { ok: true, expires };
+    const renew = expires < Date.now() + lifetime - day;
+    if (renew) {
+      // Concurrent tabs adopt the same deadline, without resurrecting revoked IDs.
+      const row = await db(
+        "UPDATE sessions SET expires=CASE WHEN expires=? THEN ? ELSE expires END WHERE id=? AND expires>? RETURNING expires",
+        expires, Date.now() + lifetime, id, Date.now(),
+      ).first();
+      if (!row) fail("로그인이 만료되었어요.", 401);
+      expires = row.expires;
+    }
+    if ((renew || cookie !== id) && expires) setSessionCookie(headers, id, expires);
+    return { ok: true, expires, cookie: cookie === id };
   }
   if (route === "/locked/owner") return openLocked(db, d, request, true);
   if (route === "/guestbook/admin") return notes(db, d, true);

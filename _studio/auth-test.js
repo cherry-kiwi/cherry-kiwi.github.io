@@ -96,7 +96,7 @@ const login = async () => {
     await api("exchange", { code: "test", verifier: "test" })
   ).json();
   assert.deepEqual(Object.keys(val), ["id", "expires"]);
-  assert(val.expires > Date.now() && val.expires <= Date.now() + 6 * 3600000);
+  assert(val.expires > Date.now() + 399 * 86400000 && val.expires <= Date.now() + 400 * 86400000);
   id = val.id;
 };
 const limited = await api("exchange", { code: "limited", verifier: "test" });
