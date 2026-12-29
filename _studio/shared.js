@@ -16,6 +16,7 @@ export function split(s) {
 }
 export const types =
   "영화 게임 드라마 애니 만화 독서 분석 공부 일상 한줄평 결산 기타".split(" ");
+export const watchTypes = ["영화", "드라마", "애니", "만화", "독서", "게임", "기타"];
 export const fields = {
   work: "작품명",
   original: "원제",

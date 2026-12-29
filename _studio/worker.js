@@ -1,5 +1,6 @@
 import { openLocked, lockedPart, storeLocked } from "./locked.js";
 import { draftAPI, removeDraft } from "./draft-api.js";
+import { watchlistAPI } from "./watchlist-api.js";
 import YAML from "yaml";
 import {
   fields,
@@ -456,6 +457,7 @@ async function handle(request, e) {
     return { id };
   }
   if (route.startsWith("/drafts/")) return draftAPI(db, e.OWNER_ID, route, d);
+  if (route.startsWith("/watchlist/")) return watchlistAPI(db, e.OWNER_ID, route, d);
   if (route === "/session") return { ok: true };
   if (route === "/locked/owner") return openLocked(db, d, request, true);
   if (route === "/guestbook/admin") return notes(db, d, true);

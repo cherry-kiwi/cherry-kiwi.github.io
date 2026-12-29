@@ -27,6 +27,7 @@ npx.cmd wrangler@4 d1 create taste-login
 ```powershell
 npx.cmd wrangler@4 d1 execute taste-login --remote --file schema.sql
 npx.cmd wrangler@4 d1 execute taste-login --remote --file drafts.sql
+npx.cmd wrangler@4 d1 execute taste-login --remote --file watchlist.sql
 npx.cmd wrangler@4 secret put CLIENT_ID
 npx.cmd wrangler@4 secret put CLIENT_SECRET
 npx.cmd wrangler@4 deploy

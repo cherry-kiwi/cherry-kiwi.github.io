@@ -4,6 +4,7 @@ import { typeFor, priorFolder, mediaTypes, tagKey, tagResolver, tidyTags } from 
 import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
 import { quickRatings } from "./quick-ratings.js";
+import { watchlist } from "./watchlist.js";
 import { isReview, isFilmOrDrama, reviewScore, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -234,7 +235,7 @@ function shelf() {
   const link = (x, label = x || "전체") =>
     '<a href="' +
     url(x) +
-    '" class="' +
+    '"' + (cat === x ? ' aria-current="page"' : '') + ' class="' +
     (cat === x ? "active" : "") +
     '"><span>' +
     esc(label) +
@@ -252,7 +253,7 @@ function shelf() {
         (g.kids.length
           ? '<button aria-label="' +
             esc(g.name) +
-            ' 펼치기" aria-expanded="' +
+            ' 하위 카테고리" aria-expanded="' +
             (root(cat) === g.name) +
             '">⌄</button><div class="children">' +
             join(g.kids, (k) => link(g.name + sep + k.name, k.name)) +
@@ -366,12 +367,14 @@ function shelf() {
     );
     $("#filters").innerHTML =
       (tag ? '<a href="/tags/">전체 태그</a>' : "") +
-      btn("order", reverse ? "오래된순 ⌄" : "최신순 ⌄") +
-      '<button data-act="toggle" aria-label="' +
-      (list ? "갤러리" : "목록") +
-      '">' +
-      glyph(list ? "grid" : "list") +
-      "</button>";
+      btn("order", reverse ? "오래된순 ↑" : "최신순 ↓") +
+      '<div class="viewModes" role="group" aria-label="보기 방식">' +
+      join(["grid", "list"], (mode) => {
+        const selected = list === (mode === "list");
+        return '<button type="button" aria-pressed="' + selected +
+          '" aria-label="' + (mode === "grid" ? "갤러리" : "목록") +
+          '" ' + (selected ? "" : 'data-act="toggle"') + '>' + glyph(mode) + '</button>';
+      }) + "</div>";
     const total = Math.ceil(rows.length / s.limit);
     page = Math.min(page, total || 1);
     $("#cards").className = list ? "list" : "grid";
@@ -469,6 +472,7 @@ const nav = [
   ["dash", "대시보드"],
   ["new", "＋ 글쓰기"],
   ["posts", "전체 게시글"],
+  ["watchlist", "볼 예정"],
   ["draft", "임시저장"],
   ["trash", "휴지통"],
   ["works", "작품 관리"],
@@ -483,6 +487,7 @@ const nav = [
   ["backup", "백업"],
 ];
 function panel(title, html) {
+  if (location.hash === "#watchlist") history.replaceState({}, "", "/admin/");
   document.body.classList.remove("writing");
   clearInterval(autosave);
   live = null;
@@ -490,15 +495,10 @@ function panel(title, html) {
   const home = title === "대시보드",
     folders = title === "카테고리 관리";
   const back = btn("dash", "← 관리", "adminBack");
-  const primary = ["folders", "draft", "media"];
-  const tabs = primary
-    .map((k) =>
-      btn(
-        k,
-        { folders: "카테고리 관리", draft: "임시저장", media: "이미지" }[k],
-      ),
-    )
-    .join("");
+  const primary = ["folders", "draft", "watchlist", "media"];
+  const tabs = join(primary, (k) =>
+    btn(k, k === "media" ? "이미지" : nav.find(([key]) => key === k)[1]),
+  );
   const more = join(
     nav.filter(
       ([k]) => !primary.includes(k) && !["dash", "new", "posts"].includes(k),
@@ -594,6 +594,12 @@ async function view(a) {
     works = posts.filter((p) => p.meta.work);
   const title = nav.find((x) => x[0] === a)?.[1];
   if (a === "banner") return bannerEditor(title);
+  if (a === "watchlist") {
+    panel(title, '<section id="watchlist" aria-label="내 감상 목록"></section>');
+    history.replaceState({}, "", "/admin/#watchlist");
+    $(".adminHeading").insertAdjacentHTML("beforeend", '<small class="onlyMe">나만 보기</small>');
+    return watchlist($("#watchlist"), { call, esc, write: writeFromWatchlist });
+  }
   if (a === "guestbook") {
     panel(
       title,
@@ -1059,6 +1065,41 @@ function arrangeEditor() {
   admin.append(dock);
   const status = $("#saved");
   status.setAttribute("role", "status");
+}
+function newPost(category, type = typeFor(category), values = {}) {
+  return editor({
+    type, category,
+    tags: mediaTypes.has(category) ? type : "",
+    id: uid(), head: c.head, files: {},
+    body: s.template || templates[type] || (isReview({ type }) ? reviewTemplate : ""),
+    source: false,
+    ...values,
+  });
+}
+function writeFromWatchlist({ type, title, completed }) {
+  const group = type === "게임" ? "게임 › 플레이 기록" :
+    ["영화", "드라마", "애니"].includes(type) ? "영화·드라마" :
+    ["독서", "만화"].includes(type) ? "책·만화" : "기타";
+  const category = [type, group, group.split(sep)[0]].find(k => cats.includes(k))
+    || cats.find(k => typeFor(k) === type);
+  if (!category) {
+    const d = modal("카테고리 선택", '<div class="types"></div>');
+    for (const name of cats) {
+      const b = document.createElement("button");
+      b.textContent = name;
+      b.onclick = () => { d.close(); start(name); };
+      $(".types", d).append(b);
+    }
+    return;
+  }
+  start(category);
+  function start(name) {
+    history.replaceState({}, "", "/admin/");
+    newPost(name, type, {
+      title, work: title, state: completed ? "감상 완료" : "감상 예정",
+      finished: completed ? kstMinute(completed).slice(0, 10) : "",
+    });
+  }
 }
 function editor(d) {
   if (!cats.includes(d.category)) {
@@ -1965,7 +2006,7 @@ async function action(e) {
     ["edit", "copy", "delete", "draft"].includes(a)
   ) {
     if (!admin)
-      return go("/admin/#" + a + ":" + encodeURIComponent(p?.path || ""));
+      return go("/admin/#" + a + (v && p?.path ? ":" + encodeURIComponent(p.path) : ""));
     if (ratings && !ratings.leave()) return;
     if (saving) await saveTail;
     if (live && (dirty || live.unsynced)) await save();
@@ -1993,17 +2034,7 @@ async function action(e) {
   switch (a) {
     case "start": {
       if (!cats.includes(v)) return;
-      const type = typeFor(v);
-      return editor({
-        type,
-        category: v,
-        tags: mediaTypes.has(v) ? type : "",
-        id: uid(),
-        head: c.head,
-        files: {},
-        body: s.template || templates[type] || (isReview({ type }) ? reviewTemplate : ""),
-        source: false,
-      });
+      return newPost(v);
     }
     case "discard":
       if (
@@ -2281,7 +2312,7 @@ async function init() {
     const q = new URLSearchParams(location.search);
     if (
       admin &&
-      ["#new", "#draft", "#folders", "#banner", "#guestbook"].includes(
+      ["#new", "#draft", "#folders", "#banner", "#guestbook", "#watchlist"].includes(
         location.hash,
       )
     )
@@ -2348,6 +2379,7 @@ async function init() {
         )
       : "") +
     btn("draft", "초안") +
+    btn("watchlist", "볼 예정") +
     btn("logout", "로그아웃");
   if (admin) {
     $("#quick").innerHTML = "";
