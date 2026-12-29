@@ -1,4 +1,5 @@
-import { isReview, reviewScore } from "./review.js";
+import { reviewScore } from "./review.js";
+import { canRate } from "./shared.js";
 
 // Keep an explicit, short-lived selection through GitHub's same-tab redirect.
 // The callback never writes a rating. It only restores the list for review.
@@ -46,14 +47,7 @@ export function quickRatings(catalog, call, esc, login) {
   const canSave = () => owner && !!sessionStorage.ticket;
   function control(i) {
     const p = catalog.posts[i];
-    if (p.meta.lockRev) return "";
-    if (
-      !owner &&
-      !isReview(p.meta) &&
-      !p.meta.rating &&
-      p.category !== "게임 › 후기"
-    )
-      return "";
+    if (p.meta.lockRev || !canRate(p.category)) return "";
     const value = pending.get(p) ?? Number(p.meta.rating || 0);
     const choices = Array.from(
       { length: 11 },
@@ -75,7 +69,7 @@ export function quickRatings(catalog, call, esc, login) {
       '<div class="rateView" data-value="' +
       value +
       '">' +
-      view(p, value) +
+      reviewScore({ rating: value }, true) +
       "</div>" +
       '<select aria-label="' +
       esc(p.meta.title) +
@@ -85,18 +79,6 @@ export function quickRatings(catalog, call, esc, login) {
       choices +
       "</select></div></div>"
     );
-  }
-  function view(p, value) {
-    const m = p.meta;
-    if (
-      !value &&
-      !m.rating &&
-      !isReview(m) &&
-      !m.work &&
-      !["게임", "애니", "독서"].includes(m.type)
-    )
-      return '<span class="addRating" title="별점 추가">☆</span>';
-    return reviewScore({ rating: value }, true);
   }
   function update() {
     clearTimeout(timer);
@@ -131,7 +113,7 @@ export function quickRatings(catalog, call, esc, login) {
       const output = slot.querySelector(".rateView");
       if (output.dataset.value !== String(value)) {
         output.dataset.value = String(value);
-        output.innerHTML = view(p, value);
+        output.innerHTML = reviewScore({ rating: value }, true);
       }
     }
   }
@@ -293,6 +275,7 @@ export function quickRatings(catalog, call, esc, login) {
         if (
           !p ||
           p.meta.lockRev ||
+          !canRate(p.category) ||
           Number(p.meta.rating || 0) !== original ||
           !Number.isInteger(value * 2) ||
           value < 0 ||

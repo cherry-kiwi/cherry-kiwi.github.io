@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import { build } from "esbuild";
 import sanitize from "sanitize-html";
 import { parse } from "./shared.js";
-import { isReview, reviewBody, reviewHeader } from "./review.js";
+import { isReview, foldsReview, gameScore, reviewBody, reviewHeader } from "./review.js";
+import { reviewSections } from "./review-folds.js";
+import { parseDocument, DomUtils } from "htmlparser2";
 import { marked } from "marked";
 const read = (p) => fs.readFileSync(p, "utf8"),
   write = fs.writeFileSync;
@@ -79,24 +81,31 @@ const clean = (html) =>
   });
 for (const p of catalog.posts) {
   const { meta, body } = parse(read(p.path));
+  const category = catalog.settings.categoryMap?.[p.path] || [meta.categories].flat()[0] || "기타";
+  const record = { ...meta, category };
+  if (category === "게임 › 후기") record.rating = gameScore(meta, body);
   const file =
     "_site" +
     decodeURIComponent(p.url) +
     (p.url.endsWith("/") ? "index.html" : "");
   let raw = read(file);
-  if (isReview(meta) && !meta.lockRev) {
+  if (isReview(record) && !meta.lockRev) {
     raw = raw.replace("<article>", '<article class="reviewPost">')
       .replace(/<!--BEGIN-INTRO-->[\s\S]*?<!--END-INTRO-->/,
-        () => '<div id="info">' + reviewHeader(meta) + '</div>');
+        () => '<div id="info">' + reviewHeader(record) + '</div>');
   }
   if (!raw.includes("<!--BEGIN-BODY-->") || !raw.includes("<!--END-BODY-->"))
     throw Error("Missing post boundaries " + file);
   const page = raw.replace(
     /<!--BEGIN-BODY-->([\s\S]*?)<!--END-BODY-->/,
-    (_, html) =>
-      '<main class="text">' +
-      clean(reviewBody(meta.archive_edit ? marked.parse(body) : html, meta)) +
-      "</main>",
+    (_, html) => {
+      let content = reviewBody(meta.archive_edit ? marked.parse(body) : html, record);
+      if (!meta.lockRev && foldsReview(record)) {
+        content = reviewSections(parseDocument(content).childNodes, meta.cover,
+          (node) => DomUtils.getOuterHTML(node, { encodeEntities: "utf8" }));
+      }
+      return '<main class="text">' + clean(content) + "</main>";
+    },
   );
   write(file, page);
   const first = page
@@ -108,10 +117,7 @@ for (const p of catalog.posts) {
     meta,
     body,
     thumb: catalog.images.includes(small) ? small : cover,
-    category:
-      catalog.settings.categoryMap?.[p.path] ||
-      [meta.categories].flat()[0] ||
-      "기타",
+    category,
   });
 }
 write("_site/catalog.json", JSON.stringify(catalog));

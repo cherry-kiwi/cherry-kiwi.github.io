@@ -3,6 +3,7 @@ import { draftAPI, removeDraft } from "./draft-api.js";
 import { watchlistAPI } from "./watchlist-api.js";
 import YAML from "yaml";
 import {
+  canRate,
   fields,
   flags,
   prefs,
@@ -49,7 +50,7 @@ export function changes(c, d) {
     const available = new Map(c.posts.map((p) => [p.path, p]));
     for (const entry of d.ratings) {
       const p = available.get(entry?.path);
-      check(p && postPath.test(p.path) && !p.meta.lockRev, "별점을 바꿀 수 없는 글입니다.");
+      check(p && postPath.test(p.path) && !p.meta.lockRev && canRate(p.category), "별점을 바꿀 수 없는 글입니다.");
       check(validRating(entry.rating), "0~5 사이의 별점을 0.5점 단위로 입력해 주세요.");
       available.delete(p.path);
       const meta = { ...p.meta, rating: entry.rating };
@@ -202,7 +203,8 @@ export function changes(c, d) {
     check(m.title, "제목이나 작품명을 입력하세요");
     m.categories = [safeText(d.category || m.type)];
     m.tags = split(safeText(d.tags || ""));
-    m.rating = Number(d.rating || 0);
+    // Moving a rated post out of reviews hides its score without erasing it.
+    m.rating = Number((canRate(m.categories[0]) || d.restore ? d.rating : before?.meta.rating) || 0);
     check(validRating(m.rating));
     m.cover = asset(d.cover);
     if (map[path]) {

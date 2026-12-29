@@ -6,7 +6,7 @@ import { reviewHeader, reviewBody, reviewScore, reviewTemplate } from "./review.
 for (const type of ["영화", "드라마"]) {
   test(type + " uses the same five-star score on cards and in the header", () => {
     for (let rating = 0.5; rating <= 5; rating += 0.5) {
-      const d = { type, rating };
+      const d = { type, rating, category: "영상 › " + type };
       const html = reviewScore(d);
       assert.ok(reviewHeader(d).includes(html));
       assert.equal(html.match(/<span>/g).length, 5);
@@ -28,6 +28,7 @@ for (const type of ["영화", "드라마"]) {
 test("movie headings, half stars, genre, country and dates", () => {
   const html = reviewHeader({
     type: "영화",
+    category: "영상 › 영화",
     title: "작품 (2024)",
     work: "작품",
     year: "2024",
@@ -72,6 +73,6 @@ test("empty template headings and repeated plain covers are omitted only in revi
   assert.equal(reviewBody(art + "감상문", d), "감상문");
   const captioned = art.replace("</figcaption>", "설명</figcaption>");
   assert.equal(reviewBody(captioned, d), captioned);
-  assert.match(reviewBody(template + "<p>한 줄</p>", d), /감상.*한 줄/s);
+  assert.match(reviewBody(template + "<p>한 줄</p>", d), /후기.*한 줄/s);
   assert.doesNotMatch(reviewBody(template + "<p>한 줄</p>", d), /줄거리/);
 });

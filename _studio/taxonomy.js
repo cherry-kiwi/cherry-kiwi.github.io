@@ -1,10 +1,11 @@
-import { split, types } from "./shared.js";
+import { split, types, videoTypes } from "./shared.js";
 import { sep } from "./folders.js";
 
 // Categories describe where a post lives. Its type still selects the editor and review layout.
 const defaults = new Map([
   ["게임 › 기획 분석", "분석"],
   ["영화·드라마", "영화"],
+  ["영상", "영화"],
   ["책·만화", "만화"],
   ["강의·인터뷰", "공부"],
 ]);
@@ -20,7 +21,8 @@ export function typeFor(category) {
 }
 
 export const mediaTypes = new Map([
-  ["영화·드라마", ["영화", "드라마"]],
+  ["영상", videoTypes],
+  ...videoTypes.map((type) => ["영상 › " + type, videoTypes]),
   ["책·만화", ["만화", "독서"]],
 ]);
 
@@ -32,8 +34,9 @@ const oldFolders = new Map([
   ["게임 기획 › 분석", ["게임 › 기획 분석"]],
   ["게임 기획 › UI/UX", ["게임 › 자료실", "UIUX"]],
   ["게임 기획 › 강의·인터뷰", ["강의·인터뷰"]],
-  ["감상 › 영화", ["영화·드라마", "영화"]],
-  ["감상 › 드라마", ["영화·드라마", "드라마"]],
+  ["영화·드라마", ["영상"]],
+  ["감상 › 영화", ["영상 › 영화"]],
+  ["감상 › 드라마", ["영상 › 드라마"]],
   ["감상 › 만화", ["책·만화", "만화"]],
 ]);
 
@@ -44,7 +47,11 @@ export function priorFolder(category, cats) {
     : [category];
 }
 
-export function draftFolder(category, cats, tags) {
+export function draftFolder(category, cats, tags, type) {
+  if (category === "영화·드라마" && !cats.includes(category)) {
+    const video = videoTypes.includes(type) ? type : split(tags).find((t) => videoTypes.includes(t));
+    if (cats.includes("영상 › " + video)) return "영상 › " + video;
+  }
   if (category === "게임 › 플레이 기록" && !cats.includes(category)) {
     const dest = split(tags).includes("게임 후기") ? "게임 › 후기" : "게임 › 플레이 일지";
     if (cats.includes(dest)) return dest;

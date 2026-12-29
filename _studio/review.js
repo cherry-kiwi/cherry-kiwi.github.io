@@ -1,8 +1,10 @@
-import { fields, flags, split } from "./shared.js";
+import { canRate, fields, flags, isVideo, split } from "./shared.js";
 
 const labels = {
   영화: { year: "개봉 연도 · 국가" },
   드라마: { year: "공개 연도", director: "연출" },
+  다큐: { year: "공개 연도", director: "감독" },
+  애니: { year: "공개 연도", director: "감독" },
   만화: {
     year: "출간 연도",
     director: "작가",
@@ -10,10 +12,18 @@ const labels = {
     episode: "권수",
   },
 };
-export const isReview = (d) => Object.hasOwn(labels, d.type);
+export const isReview = (d) => Object.hasOwn(labels, d.type) || canRate(d.category);
+export const foldsReview = (d) => d.category === "게임 › 후기" || isVideo(d.category);
+// Some imported reviews have a standalone hand-typed score just above the plot.
+// Respect an explicit selection, including a later reset to zero.
+const importedScore = /<p style="text-align:center">(★{1,5})<\/p>\s*(?=<details><summary>줄거리<\/summary>)/;
+export function gameScore(meta, body) {
+  if (meta.rating != null || !meta.tistory_source) return meta.rating;
+  return body?.match(importedScore)?.[1].length;
+}
 export const fieldName = (type, key) => labels[type]?.[key] || fields[key];
 export const reviewTemplate =
-  "## 줄거리\n\n<p><br></p>\n\n## 감상\n\n<p><br></p>";
+  "## 줄거리\n\n<p><br></p>\n\n## 후기\n\n<p><br></p>";
 
 const escape = (value) =>
   String(value ?? "")
@@ -27,8 +37,10 @@ const group = (...parts) => [...new Set(parts.filter(Boolean))].join(" · ");
 // cover. Keep the editor source and any intentional inline galleries intact.
 export function reviewBody(html, d) {
   if (!isReview(d)) return html;
+  if (d.category === "게임 › 후기" && d.tistory_source)
+    html = html.replace(importedScore, "");
   const empty =
-    /<h2>(줄거리|감상)<\/h2>(?:\s*<p>\s*(?:<br\s*\/?>)?\s*<\/p>)*\s*(?=<h2>|$)/g;
+    /<h2>(줄거리|후기|감상)<\/h2>(?:\s*<p>\s*(?:<br\s*\/?>)?\s*<\/p>)*\s*(?=<h2>|$)/g;
   const lead =
     /^\s*<figure><img src="([^"]+)" alt=""\s*\/?>(?:<figcaption>\s*<\/figcaption>)?<\/figure>/;
   return html
@@ -66,7 +78,8 @@ export function reviewScore(d, showEmpty = false) {
 
 function facts(d, title) {
   const movie = d.type === "영화",
-    tv = d.type === "드라마";
+    tv = ["드라마", "다큐", "애니"].includes(d.type),
+    game = d.category === "게임 › 후기";
   const [year, ...places] = String(d.year || "").split(/\s*·\s*/);
   const release = /^\d{4}([~–-]\d{4})?$/.test(year) ? year + "년" : year;
   // Imported films already have country tags. An explicit value takes priority.
@@ -87,10 +100,12 @@ function facts(d, title) {
     row("director"),
     !movie && !tv && row("studio"),
     [
-      movie ? "개봉" : tv ? "공개" : "출간",
+      game ? "출시" : movie ? "개봉" : tv ? "공개" : "출간",
       group(release, ...places, country, tv && d.platform),
     ],
     ["장르", group(...split(d.genre))],
+    game && row("developer"),
+    game && row("hours"),
     row("episode"),
     (movie || tv) && row("studio"),
     !tv && row("platform"),
@@ -100,6 +115,7 @@ function facts(d, title) {
         ? "감상 기간"
         : d.started && !d.finished
           ? "시작일"
+          : game ? "플레이 완료일"
           : "감상일",
       dates.join(" ~ ").replaceAll("-", "."),
     ],
@@ -141,7 +157,7 @@ export function reviewHeader(d) {
       '"></figure>'
     : "";
   const details =
-    reviewScore(d) +
+    (canRate(d.category) ? reviewScore(d, foldsReview(d)) : "") +
     facts(d, title) +
     (d.line ? '<p class="reviewLine">' + escape(d.line) + "</p>" : "");
   const summary =

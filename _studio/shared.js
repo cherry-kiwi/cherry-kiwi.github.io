@@ -15,8 +15,13 @@ export function split(s) {
   ];
 }
 export const types =
-  "영화 게임 드라마 애니 만화 독서 분석 공부 일상 한줄평 결산 기타".split(" ");
-export const watchTypes = ["영화", "드라마", "애니", "만화", "독서", "게임", "기타"];
+  "영화 게임 드라마 다큐 애니 만화 독서 분석 공부 일상 한줄평 결산 기타".split(" ");
+export const videoTypes = ["영화", "드라마", "다큐", "애니"];
+export const watchTypes = [...videoTypes, "만화", "독서", "게임", "기타"];
+export const isVideo = (category) =>
+  category === "영상" || videoTypes.some((type) => category === "영상 › " + type);
+export const canRate = (category) =>
+  isVideo(category) || category === "게임 › 후기" || category === "책·만화";
 export const fields = {
   work: "작품명",
   original: "원제",

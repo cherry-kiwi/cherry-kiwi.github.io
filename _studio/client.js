@@ -5,10 +5,14 @@ import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
 import { quickRatings, ratingReturn } from "./quick-ratings.js";
 import { watchlist } from "./watchlist.js";
-import { isReview, isFilmOrDrama, reviewScore, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
+import { isReview, foldsReview, gameScore, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
+import { reviewSections } from "./review-folds.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import {
+  canRate,
+  isVideo,
+  videoTypes,
   types,
   fields,
   flags,
@@ -187,15 +191,8 @@ function theme(t) {
   if (t.side && $(".profile"))
     $(".profile").style.backgroundImage = 'url("' + t.side + '")';
 }
-function rating(n) {
-  return n ? "★ " + Number(n).toFixed(1) : "";
-}
-function cardRating(meta) {
-  if (meta.lockRev) return "";
-  return isFilmOrDrama(meta) ? reviewScore(meta) : rating(meta.rating);
-}
 function info(d) {
-  const heading = [d.work, rating(d.rating)].filter(Boolean).join("　");
+  const heading = d.work;
   const details = [
     ...Object.keys(fields)
       .filter((k) => d[k] && !["work", "line"].includes(k))
@@ -364,7 +361,7 @@ function shelf() {
       (p) =>
         match(cat, p) &&
         tagFilter.every((name) => split(p.meta.tags).includes(name)) &&
-        JSON.stringify([p.meta, p.body, p.category]).toLowerCase().includes(q),
+        JSON.stringify([{ ...p.meta, categories: [p.category] }, p.body]).toLowerCase().includes(q),
     );
     if (reverse) rows.reverse();
     rows.sort((a, b) => Number(!!b.meta.pin) - Number(!!a.meta.pin));
@@ -388,7 +385,7 @@ function shelf() {
     $("#cards").innerHTML =
       join(rows.slice((page - 1) * s.limit, page * s.limit), (p) => {
         const index = posts.indexOf(p), n = index % 4;
-        const score = ratings?.control(index);
+        const score = ratings.control(index);
         const art = p.meta.lockRev
           ? '<span class="lockBadge">🔒 보호글</span>'
           : p.meta.spoiler
@@ -414,7 +411,7 @@ function shelf() {
           esc(p.meta.title) +
           (score ? "</a>" : "") +
           "</strong>" +
-          (score || cardRating(p.meta)) +
+          score +
           (score ? "</div></div>" : "</div></a>")
         );
       }) || "<p>아직 기록이 없습니다.</p>";
@@ -762,7 +759,7 @@ async function view(a) {
       ($("#rows").innerHTML = join(
         (a === "works" ? works : posts).filter(
           (p) =>
-            JSON.stringify(p.meta)
+            JSON.stringify({ ...p.meta, categories: [p.category] })
               .toLowerCase()
               .includes($("#find").value.toLowerCase()) &&
             ($("#state").value === "전체" ||
@@ -786,7 +783,7 @@ async function view(a) {
       "감상 통계",
       join(months, (m) => {
         const rows = posts.filter((p) => p.date.startsWith(m)),
-          rated = rows.filter((p) => p.meta.rating);
+          rated = rows.filter((p) => canRate(p.category) && p.meta.rating);
         return (
           "<details><summary>" +
           m +
@@ -1073,19 +1070,28 @@ function arrangeEditor() {
   const status = $("#saved");
   status.setAttribute("role", "status");
 }
+function renderBody(record) {
+  const html = reviewBody(marked.parse(record.body), record);
+  if (!foldsReview(record)) return clean(html);
+  const template = document.createElement("template");
+  template.innerHTML = clean(html);
+  return clean(reviewSections(template.content.childNodes, record.cover,
+    (node) => node.outerHTML ?? (node.nodeType === 3 ? esc(node.data) : "")));
+}
 function newPost(category, type = typeFor(category), values = {}) {
+  if (category === "영상" && cats.includes("영상 › " + type)) category = "영상 › " + type;
   return editor({
     type, category,
     tags: mediaTypes.has(category) ? type : "",
     id: uid(), head: c.head, files: {},
-    body: s.template || templates[type] || (isReview({ type }) ? reviewTemplate : ""),
+    body: s.template || (canRate(category) ? reviewTemplate : templates[type] || ""),
     source: false,
     ...values,
   });
 }
 function writeFromWatchlist({ type, title, completed }) {
   const group = type === "게임" ? "게임 › 후기" :
-    ["영화", "드라마", "애니"].includes(type) ? "영화·드라마" :
+    videoTypes.includes(type) ? "영상 › " + type :
     ["독서", "만화"].includes(type) ? "책·만화" : "기타";
   const category = [group, type, group.split(sep)[0]].find(k => cats.includes(k))
     || cats.find(k => typeFor(k) === type);
@@ -1110,7 +1116,7 @@ function writeFromWatchlist({ type, title, completed }) {
 }
 function editor(d) {
   if (!cats.includes(d.category)) {
-    const moved = draftFolder(d.category || "", cats, d.tags);
+    const moved = draftFolder(d.category || "", cats, d.tags, d.type);
     d.category = posts.find((p) => p.path === d.path)?.category ||
       (cats.includes(moved) ? moved : cats[0]);
     alert("기존 분류가 변경됐어요. 발행 전에 카테고리를 확인해 주세요.");
@@ -1196,10 +1202,11 @@ function editor(d) {
             $('[data-key="tags"]').value = d.tags = uniq(labels).join(", ");
           }
         }
-        visibility();
+        if (isVideo(d.category) && cats.includes("영상 › " + d.type))
+          syncCategory("영상 › " + d.type);
+        else visibility();
       }
-      if (k === "category")
-        $('[data-act="jumpCat"]').textContent = d.category + " ⌄";
+      if (k === "category") syncCategory(d.category, previous);
       if (k === "work") {
         const match = posts.find((p) => p.meta.work === d.work);
         if (match)
@@ -1253,7 +1260,30 @@ function editor(d) {
       save(false, !sync).catch(warn);
   }, localInterval);
 }
+function syncCategory(category, previous = live.category) {
+  if (category !== previous) {
+    const oldType = live.type;
+    const next = typeFor(category);
+    if (isVideo(category) || category.startsWith("게임 › ") ||
+        (category === "책·만화" && !mediaTypes.get(category).includes(oldType))) {
+      live.type = next;
+      $('[data-key="type"]').value = next;
+    }
+    const tags = split(live.tags);
+    const index = tags.indexOf(oldType);
+    if (index >= 0 && mediaTypes.has(previous) && oldType !== live.type)
+      tags.splice(index, 1);
+    if (mediaTypes.has(category) && !tags.includes(live.type)) tags.unshift(live.type);
+    $('[data-key="tags"]').value = live.tags = tags.join(", ");
+  }
+  live.category = category;
+  $('[data-key="category"]').value = category;
+  $('[data-act="jumpCat"]').textContent = category + " ⌄";
+  stars();
+  visibility();
+}
 function visibility() {
+  $('[data-key="type"]').parentElement.hidden = isVideo(live.category) && live.category !== "영상";
   $(".preferences .fields").previousElementSibling.textContent = "작품 정보　·　" + live.type;
   for (const k of ["director", "year", "episode", "studio"]) {
     const input = $('[data-key="' + k + '"]');
@@ -1263,8 +1293,8 @@ function visibility() {
   for (const [k, ts] of Object.entries({
     developer: ["게임", "분석"],
     hours: ["게임", "분석"],
-    director: ["영화", "드라마", "애니", "만화"],
-    episode: ["드라마", "애니", "만화", "게임"],
+    director: [...videoTypes, "만화"],
+    episode: ["드라마", "다큐", "애니", "만화", "게임"],
   }))
     $('[data-key="' + k + '"]').parentElement.hidden = !ts.includes(live.type);
 }
@@ -1274,6 +1304,7 @@ function touch() {
   $("#saved").textContent = "자동 저장 대기 중";
 }
 function stars() {
+  $(".starSection").hidden = !canRate(live.category);
   all("#stars button").forEach((b, i) =>
     b.style.setProperty(
       "--fill",
@@ -1817,9 +1848,9 @@ function protectedPage(p) {
     buttons.forEach((b) => (b.disabled = true));
     status.textContent = "확인 중…";
     try {
-      const data = await readProtected(p, password);
+      const data = { ...await readProtected(p, password), category: p.category };
       const template = document.createElement("template");
-      template.innerHTML = clean(reviewBody(marked.parse(data.body), data));
+      template.innerHTML = renderBody(data);
       showImagesFor(template.content, data.files);
       input.value = "";
       root.replaceChildren(template.content);
@@ -1829,7 +1860,7 @@ function protectedPage(p) {
         $("h1", article).hidden = true;
         $("#info").innerHTML = reviewHeader({ ...data, title: p.meta.title });
         showImagesFor($("#info"), data.files);
-      } else if (data.work || data.line || data.rating)
+      } else if (data.work || data.line)
         $("#info").innerHTML = info(data);
       $("#postTags").textContent = split(data.tags)
         .map((x) => "# " + x)
@@ -1909,8 +1940,8 @@ ${
       if (password) proof = await lockProof(password, live.id);
     }
     live.publishedAt = t.value;
-    live.category = $("#pubcat").value;
     live.tags = tidyTags($("#pubtags").value, tags);
+    syncCategory($("#pubcat").value);
     for (const k of ["category", "tags", "publishedAt"])
       $('[data-key="' + k + '"]').value = live[k];
     m.close();
@@ -2196,7 +2227,7 @@ async function action(e) {
       const intro = isReview(live)
         ? '<article class="reviewPost">' + reviewHeader(live)
         : `<article><h1>${esc(live.title || live.work)}</h1>${info(live)}`;
-      const body = clean(reviewBody(marked.parse(live.body), live));
+      const body = renderBody(live);
       const m = modal(
         "미리보기",
         `${intro}<div class="prose">${body}</div></article>`,
@@ -2213,6 +2244,7 @@ async function action(e) {
       touch();
       break;
     case "star":
+      if (!canRate(live.category)) return;
       live.rating =
         +v -
         (+v &&
@@ -2274,6 +2306,12 @@ async function init() {
   c = await (await fetch("/catalog.json", { cache: "no-store" })).json();
   s = c.settings;
   posts = c.posts;
+  for (const p of posts) {
+    if (p.category === "게임 › 후기" && p.meta.rating == null) {
+      const score = gameScore(p.meta, p.body);
+      if (score) p.meta.rating = score;
+    }
+  }
   cats = uniq([...split(s.categories), ...posts.map((x) => x.category)]);
   tags = uniq([...split(s.tags), ...posts.flatMap((x) => split(x.meta.tags))]);
   current = posts.find((p) => p.path === document.body.dataset.path);
@@ -2291,7 +2329,7 @@ async function init() {
   if (current && $("#info")) {
     shelf();
     if (current.meta.lockRev) protectedPage(current);
-    else if (isReview(current.meta)) {
+    else if (isReview({ ...current.meta, category: current.category })) {
       const crumb = $("#crumb");
       crumb.insertAdjacentHTML("afterbegin", glyph("folder"));
       $(".entryBar").prepend(crumb);
@@ -2299,7 +2337,6 @@ async function init() {
     } else if (
       current.meta.work ||
       current.meta.line ||
-      current.meta.rating ||
       Object.keys(fields).some((k) => current.meta[k]) ||
       current.meta.favorite ||
       current.meta.best ||

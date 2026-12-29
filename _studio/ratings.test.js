@@ -5,6 +5,7 @@ import { parse } from "./shared.js";
 
 const post = (slug, extra = {}) => ({
   path: "_posts/2024-01-01-" + slug + ".md",
+  category: "영상 › 영화",
   body: "\n## 감상\n\n![사진](/assets/pic.webp)\n\n❤️\n",
   meta: {
     title: "원본 글",
@@ -20,11 +21,12 @@ const posts = [
   post("a", { rating: 4 }),
   post("b"),
   post("secret", { lockRev: "private" }),
+  { ...post("diary", { type: "영화", rating: 3 }), category: "게임 › 플레이 일지" },
 ];
 const catalog = {
   head: "current",
   posts,
-  settings: { categoryMap: { [posts[0].path]: "영화·드라마" } },
+  settings: { categoryMap: { [posts[0].path]: "영상 › 영화" } },
 };
 const change = (index, rating) => ({ path: posts[index].path, rating });
 const rate = (ratings, other) =>
@@ -62,6 +64,7 @@ test("require a known, public post, unique paths, half-stars and current revisio
     [null],
     [change(0, 3), change(0, 5)],
     [change(0, 4), change(2, 3)],
+    [change(3, 4)],
     [{ path: "_data/archive.json", rating: 3 }],
   ])
     assert.throws(() => rate(rows), { status: 400 });
