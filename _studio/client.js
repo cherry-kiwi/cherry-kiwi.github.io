@@ -51,6 +51,7 @@ let c,
   cats,
   tags,
   current,
+  ownerVerified = false,
   ratings,
   db,
   dirty = false,
@@ -100,6 +101,7 @@ async function call(path, data = {}) {
       : await fetch(api + path, init);
   const val = await res.json();
   if (res.status === 401 || res.status === 403) {
+    ownerVerified = false;
     delete session.ticket;
     $("#quick").innerHTML = "";
   }
@@ -2042,10 +2044,18 @@ async function action(e) {
   const key = b.dataset.act,
     a = key.split(":")[0],
     v = key.slice(a.length + 1),
-    p = posts?.[+v];
+    p = v === "post" ? current : posts?.[+v];
   if (a === "close") return b.closest("dialog").close();
   if (a === "login") return login();
   if (busy) return;
+  // These buttons are rendered with the article, even before the catalog and
+  // session arrive. Keep the path (never the list index) across authentication.
+  if (!admin && v === "post" && (a === "edit" || a === "delete")) {
+    const path = document.body.dataset.path;
+    if (!path) throw Error("글 주소를 확인해 주세요.");
+    if (a === "edit" || !ownerVerified || !session.ticket || !p)
+      return go("/admin/#" + a + ":" + encodeURIComponent(path));
+  }
   if (a === "logout") {
     if (ratings && !ratings.leave()) return;
     if (live && (dirty || live.unsynced)) await save();
@@ -2081,8 +2091,10 @@ async function action(e) {
         !confirm(
           "「" + p.meta.title + "」 글을 삭제할까요?\n이 브라우저의 휴지통에 보관하고 첨부 파일은 유지해요.",
         )
-      )
+      ) {
+        if (b.dataset.fromPost) location.replace(p.url);
         return;
+      }
       db ??= await openDB();
       const trash = {
         ...(await editable(p)),
@@ -2382,13 +2394,13 @@ async function init() {
   let error = "";
   try {
     const q = new URLSearchParams(location.search);
-    if (
-      admin &&
-      ["#new", "#draft", "#folders", "#banner", "#guestbook", "#watchlist"].includes(
-        location.hash,
-      )
-    )
-      session.afterLogin = location.hash;
+    if (admin && !q.has("code")) {
+      // Entering the dashboard afresh cancels an abandoned post action.
+      delete session.afterLogin;
+      if (["#new", "#draft", "#folders", "#banner", "#guestbook", "#watchlist"].includes(location.hash)
+          || /^#(?:edit|delete):/.test(location.hash))
+        session.afterLogin = location.hash;
+    }
     if (admin && q.has("code")) {
       history.replaceState({}, "", "/admin/");
       if (!session.state || q.get("state") !== session.state)
@@ -2440,9 +2452,19 @@ async function init() {
   if (!session.ticket || error) {
     if (admin)
       admin.innerHTML = `<section class="signin"><img src="/assets/cherry.svg" width="68"><h2>${esc(s.name)} 관리</h2><p>${esc(error || (api === "/lab" ? "체험판 실행 창에 표시된 전용 주소로 접속하세요." : api ? "등록된 운영자만 로그인할 수 있습니다." : "GitHub 인증 서버 연결 전입니다. AUTH_SETUP.md를 확인하세요."))}</p>${api && api !== "/lab" ? btn("login", "GitHub 로그인", "active") : ""}</section>`;
+    if (admin && !error && /^#(?:edit|delete):/.test(session.afterLogin)) {
+      const [operation, path] = session.afterLogin.slice(1).split(":");
+      const target = posts.find(p => encodeURIComponent(p.path) === path);
+      if (target) {
+        const verb = operation === "edit" ? "수정" : "삭제";
+        $(".signin p", admin).textContent =
+          "「" + target.meta.title + "」 글을 " + verb + "하려면 관리자로 로그인해 주세요.";
+      }
+    }
     if (admin && loginCooldown()) waitForGithub(false);
     return;
   }
+  ownerVerified = true;
   $("#login").textContent = "관리";
   if (redraw || admin) {
     ratings ??= quickRatings(c, call, esc, login);
@@ -2456,12 +2478,6 @@ async function init() {
     btn("draft", "초안") +
     btn("watchlist", "볼 예정") +
     btn("logout", "로그아웃");
-  if (current && $(".entryBar time")) {
-    const index = posts.indexOf(current);
-    $(".entryBar time").insertAdjacentHTML("beforebegin",
-      '<span class="postActions">' + btn("edit:" + index, "수정") +
-      btn("delete:" + index, "삭제") + "</span>");
-  }
   if (admin) {
     $("#quick").innerHTML = "";
     window.addEventListener("hashchange", () => {
@@ -2483,6 +2499,7 @@ async function init() {
     ) {
       history.replaceState({}, "", "/admin/");
       const b = document.createElement("button");
+      if (a === "delete") b.dataset.fromPost = "true";
       b.dataset.act =
         a + ":" + posts.findIndex((p) => p.path === decodeURIComponent(path));
       return action({ target: b });

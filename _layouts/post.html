@@ -2,7 +2,15 @@
 layout: archive-shell
 ---
 {% assign posted_time = page.date | archive_kst: "%H:%M" %}
-<div class="shelves">{% include folders.html %}<article><div class="entryBar"><a href="/" id="back">← 돌아가기</a><time>{% if page.tags contains '스팀' and posted_time == '00:00' %}마지막 플레이　{{page.date|archive_kst:"%Y.%m.%d"}}{% else %}{{page.date|archive_kst:"%Y.%m.%d %H:%M"}}{% endif %}</time></div><p id="crumb"></p>
+<div class="shelves">{% include folders.html %}<article>
+<div class="entryBar">
+  <a href="/" id="back">← 돌아가기</a>
+  <span class="postActions" role="group" aria-label="게시글 관리">
+    <button type="button" data-act="edit:post">수정</button>
+    <button type="button" data-act="delete:post">삭제</button>
+  </span>
+  <time>{% if page.tags contains '스팀' and posted_time == '00:00' %}마지막 플레이　{{page.date|archive_kst:"%Y.%m.%d"}}{% else %}{{page.date|archive_kst:"%Y.%m.%d %H:%M"}}{% endif %}</time>
+</div><p id="crumb"></p>
 <!--BEGIN-INTRO--><h1>{{page.title|escape}}</h1><div id="info"></div><!--END-INTRO-->
 {% if page.spoiler %}<details><summary>스포일러 포함 · 본문 펼치기</summary>{% endif %}
 <div class="prose"><!--BEGIN-BODY-->{{content}}<!--END-BODY--></div>
