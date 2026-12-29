@@ -1,8 +1,32 @@
 import { isReview, reviewScore } from "./review.js";
 
-// Mount only after the owner session is verified. Keep edits across searches,
-// pagination and changes of list layout, independently of any editor drafts.
-export function quickRatings(catalog, call, esc) {
+// Keep an explicit, short-lived selection through GitHub's same-tab redirect.
+// The callback never writes a rating. It only restores the list for review.
+const returnKey = "ratingLogin";
+function selection() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(returnKey));
+    if (draft && Array.isArray(draft.rows) && draft.expires > Date.now())
+      return draft;
+  } catch {}
+  sessionStorage.removeItem(returnKey);
+}
+export function ratingReturn(state) {
+  const draft = selection();
+  if (!state || draft?.state !== state) return;
+  const url = new URL(draft.href, location.origin);
+  if (
+    url.origin !== location.origin ||
+    !["/", "/tags/", "/blog/"].includes(url.pathname)
+  )
+    return;
+  draft.state = null;
+  sessionStorage.setItem(returnKey, JSON.stringify(draft));
+  return url.pathname + url.search;
+}
+
+// Anyone can try the visible stars. Only a verified owner may commit changes.
+export function quickRatings(catalog, call, esc, login) {
   const pending = new Map();
   const tray = document.createElement("div");
   tray.className = "ratingTray";
@@ -11,14 +35,25 @@ export function quickRatings(catalog, call, esc) {
     '<span role="status"></span><button type="button">취소</button><button type="button" class="active">별점 저장</button>';
   document.body.append(tray);
   const [message, cancel, save] = tray.children;
-  let saving = false,
+  let owner = false,
+    leaving = false,
+    signingIn = false,
+    saving = false,
     deploying = false,
     notice = "",
     timer;
 
+  const canSave = () => owner && !!sessionStorage.ticket;
   function control(i) {
     const p = catalog.posts[i];
     if (p.meta.lockRev) return "";
+    if (
+      !owner &&
+      !isReview(p.meta) &&
+      !p.meta.rating &&
+      p.category !== "게임 › 후기"
+    )
+      return "";
     const value = pending.get(p) ?? Number(p.meta.rating || 0);
     const choices = Array.from(
       { length: 11 },
@@ -36,7 +71,7 @@ export function quickRatings(catalog, call, esc) {
       (pending.has(p) ? " changed" : "") +
       '" data-rate="' +
       i +
-      '"><div class="rateControl">' +
+      '"><div class="rateControl" title="별을 눌러 선택 · 숫자를 눌러 변경 또는 미평가">' +
       '<div class="rateView" data-value="' +
       value +
       '">' +
@@ -45,7 +80,7 @@ export function quickRatings(catalog, call, esc) {
       '<select aria-label="' +
       esc(p.meta.title) +
       ' 별점 수정"' +
-      (saving ? " disabled" : "") +
+      (saving || signingIn ? " disabled" : "") +
       ">" +
       choices +
       "</select></div></div>"
@@ -68,12 +103,19 @@ export function quickRatings(catalog, call, esc) {
     const count = pending.size;
     tray.hidden = !count && !notice && !saving;
     cancel.hidden = save.hidden = !count;
-    cancel.disabled = saving;
-    save.disabled = saving || deploying || !sessionStorage.ticket;
-    message.textContent = saving
-      ? "별점 저장 중…"
-      : notice ||
-        (deploying ? "이전 별점 반영 중…" : "별점 " + count + "개 변경");
+    cancel.disabled = saving || signingIn;
+    save.disabled = saving || deploying || signingIn;
+    save.textContent = canSave() ? "별점 저장" : "관리자 로그인";
+    message.textContent = signingIn
+      ? "로그인 연결 중…"
+      : saving
+        ? "별점 저장 중…"
+        : notice ||
+          (deploying
+            ? "이전 별점 반영 중…"
+            : !canSave()
+              ? "로그인 후 저장"
+              : "별점 " + count + "개 변경");
     if (!count && notice)
       timer = setTimeout(() => {
         notice = "";
@@ -83,7 +125,7 @@ export function quickRatings(catalog, call, esc) {
       const p = catalog.posts[slot.dataset.rate];
       const value = pending.get(p) ?? Number(p.meta.rating || 0);
       const select = slot.querySelector("select");
-      select.disabled = saving || !sessionStorage.ticket;
+      select.disabled = saving || signingIn;
       select.value = String(value);
       slot.classList.toggle("changed", pending.has(p));
       const output = slot.querySelector(".rateView");
@@ -94,7 +136,7 @@ export function quickRatings(catalog, call, esc) {
     }
   }
   function change(slot, value) {
-    if (saving || !sessionStorage.ticket) return;
+    if (saving || signingIn) return;
     const p = catalog.posts[slot.dataset.rate];
     if (value === Number(p.meta.rating || 0)) pending.delete(p);
     else pending.set(p, value);
@@ -103,15 +145,45 @@ export function quickRatings(catalog, call, esc) {
   }
   // Each half of a star is a separate target. The number opens a native
   // picker so every half-step and clearing are also accessible by keyboard.
-  document.addEventListener("click", (e) => {
-    const star = e.target.closest(".rateView .reviewScore > span");
-    if (!star) return;
+  function starValue(star, x) {
     const box = star.getBoundingClientRect();
     const index = [...star.parentElement.children].indexOf(star);
-    change(
-      star.closest("[data-rate]"),
-      index + (e.clientX < box.left + box.width / 2 ? 0.5 : 1),
+    return index + (x < box.left + box.width / 2 ? 0.5 : 1);
+  }
+  const starSelector = ".rateView .reviewScore > span";
+  document.addEventListener("pointermove", (e) => {
+    if (saving || signingIn || e.pointerType !== "mouse") return;
+    const star = e.target.closest(starSelector);
+    if (!star) return;
+    const score = star.parentElement;
+    const value = starValue(star, e.clientX);
+    if (score.dataset.preview === String(value)) return;
+    score.dataset.preview = value;
+    const preview = document.createElement("div");
+    preview.innerHTML = reviewScore({ rating: value }, true);
+    const next = preview.firstElementChild;
+    // Keep the hit targets intact between pointerdown and click.
+    for (let i = 0; i < 5; i++)
+      score.children[i].replaceChildren(...next.children[i].childNodes);
+    score.lastElementChild.textContent = value.toFixed(1);
+  });
+  document.addEventListener("pointerout", (e) => {
+    const score = e.target.closest(".rateView [data-preview]");
+    if (!score || score.contains(e.relatedTarget)) return;
+    const output = score.closest(".rateView");
+    output.innerHTML = reviewScore(
+      { rating: Number(output.dataset.value) },
+      true,
     );
+  });
+  document.addEventListener("click", (e) => {
+    const star = e.target.closest(starSelector);
+    if (!star) return;
+    const slot = star.closest("[data-rate]");
+    const value = starValue(star, e.clientX);
+    if (star.parentElement.hasAttribute("data-preview"))
+      slot.querySelector(".rateView").dataset.value = "";
+    change(slot, value);
   });
   document.addEventListener("change", (e) => {
     if (e.target.matches(".rateControl select"))
@@ -137,7 +209,37 @@ export function quickRatings(catalog, call, esc) {
     return "배포 상태를 관리에서 확인해 주세요.";
   }
   save.onclick = async () => {
-    if (saving || deploying || !pending.size || !sessionStorage.ticket) return;
+    if (saving || signingIn || deploying || !pending.size) return;
+    if (!canSave()) {
+      signingIn = true;
+      update();
+      try {
+        await login((state) => {
+          sessionStorage.setItem(
+            returnKey,
+            JSON.stringify({
+              state,
+              href: location.pathname + location.search,
+              y: scrollY,
+              expires: Date.now() + 15 * 60_000,
+              rows: [...pending].map(([p, value]) => [
+                p.path,
+                Number(p.meta.rating || 0),
+                value,
+              ]),
+            }),
+          );
+          leaving = true;
+        });
+      } catch (err) {
+        leaving = false;
+        notice = err.message;
+      } finally {
+        signingIn = false;
+        update();
+      }
+      return;
+    }
     saving = true;
     update();
     try {
@@ -172,8 +274,41 @@ export function quickRatings(catalog, call, esc) {
   };
   return {
     control,
+    authorize() {
+      owner = true;
+      update();
+    },
+    restore() {
+      const draft = selection();
+      if (
+        draft?.state !== null ||
+        draft.href !== location.pathname + location.search
+      )
+        return;
+      sessionStorage.removeItem(returnKey);
+      const posts = new Map(catalog.posts.map((p) => [p.path, p]));
+      let skipped = false;
+      for (const [path, original, value] of draft.rows) {
+        const p = posts.get(path);
+        if (
+          !p ||
+          p.meta.lockRev ||
+          Number(p.meta.rating || 0) !== original ||
+          !Number.isInteger(value * 2) ||
+          value < 0 ||
+          value > 5
+        ) {
+          skipped = true;
+          continue;
+        }
+        pending.set(p, value);
+      }
+      if (skipped) notice = "그사이 바뀐 글은 제외했어요.";
+      update();
+      requestAnimationFrame(() => scrollTo(0, draft.y));
+    },
     get unsaved() {
-      return pending.size > 0;
+      return !leaving && pending.size > 0;
     },
     leave() {
       if (saving) return false;

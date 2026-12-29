@@ -1,9 +1,9 @@
 import { glyph } from "./icons.js";
 import { tree, flat, sep, folderManager } from "./folders.js";
-import { typeFor, priorFolder, mediaTypes, tagKey, tagResolver, tidyTags } from "./taxonomy.js";
+import { typeFor, priorFolder, draftFolder, mediaTypes, tagKey, tagResolver, tidyTags } from "./taxonomy.js";
 import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
-import { quickRatings } from "./quick-ratings.js";
+import { quickRatings, ratingReturn } from "./quick-ratings.js";
 import { watchlist } from "./watchlist.js";
 import { isReview, isFilmOrDrama, reviewScore, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
 import { marked } from "marked";
@@ -138,8 +138,11 @@ function waitForGithub(auto) {
     tick();
   });
 }
-async function login() {
-  if (loginCooldown()) return;
+async function login(beforeRedirect) {
+  if (loginCooldown()) {
+    if (beforeRedirect) throw Error(loginCooldown() + "초 뒤 다시 로그인해 주세요.");
+    return;
+  }
   const button = $('[data-act="login"]');
   if (button?.disabled) return;
   if (button) button.disabled = true;
@@ -159,6 +162,7 @@ async function login() {
       .replaceAll("+", "-")
       .replaceAll("/", "_")
       .replaceAll("=", "");
+    beforeRedirect?.(state);
     go(
       "https://github.com/login/oauth/authorize?" +
         new URLSearchParams({
@@ -215,6 +219,7 @@ function shelf() {
   // Older multi-speaker links used one tag containing every name.
   const tagFilter = !tag ? [] : tags.includes(tag) ? [tag] : tag.split("·");
   const oldGroup = !cats.includes(cat) && ["게임 기획", "감상"].includes(cat);
+  const allPlay = cat === "게임 › 플레이 기록" && !cats.includes(cat);
   let page = Math.max(1, Number(params.get("p")) || 1),
     list =
       params.get("view") === "list" || document.body.dataset.layout === "blog",
@@ -222,6 +227,8 @@ function shelf() {
   const search = $("#search"),
     root = (x) => x.split(sep)[0],
     match = (x, p) => {
+      if (allPlay && x === cat)
+        return ["게임 › 플레이 일지", "게임 › 후기"].includes(p.category);
       if (oldGroup && x === cat)
         return cat === "감상"
           ? mediaTypes.has(p.category)
@@ -362,7 +369,7 @@ function shelf() {
     if (reverse) rows.reverse();
     rows.sort((a, b) => Number(!!b.meta.pin) - Number(!!a.meta.pin));
     heading(
-      tag ? "#" + tag : cat || (q ? "검색 결과" : "최근 기록"),
+      tag ? "#" + tag : allPlay ? "플레이 일지·후기" : cat || (q ? "검색 결과" : "최근 기록"),
       rows.length,
     );
     $("#filters").innerHTML =
@@ -1077,10 +1084,10 @@ function newPost(category, type = typeFor(category), values = {}) {
   });
 }
 function writeFromWatchlist({ type, title, completed }) {
-  const group = type === "게임" ? "게임 › 플레이 기록" :
+  const group = type === "게임" ? "게임 › 후기" :
     ["영화", "드라마", "애니"].includes(type) ? "영화·드라마" :
     ["독서", "만화"].includes(type) ? "책·만화" : "기타";
-  const category = [type, group, group.split(sep)[0]].find(k => cats.includes(k))
+  const category = [group, type, group.split(sep)[0]].find(k => cats.includes(k))
     || cats.find(k => typeFor(k) === type);
   if (!category) {
     const d = modal("카테고리 선택", '<div class="types"></div>');
@@ -1103,7 +1110,7 @@ function writeFromWatchlist({ type, title, completed }) {
 }
 function editor(d) {
   if (!cats.includes(d.category)) {
-    const [moved] = priorFolder(d.category || "", cats);
+    const moved = draftFolder(d.category || "", cats, d.tags);
     d.category = posts.find((p) => p.path === d.path)?.category ||
       (cats.includes(moved) ? moved : cats[0]);
     alert("기존 분류가 변경됐어요. 발행 전에 카테고리를 확인해 주세요.");
@@ -2276,7 +2283,9 @@ async function init() {
     bookForm();
   }
   if ($("#cards")) {
+    ratings = quickRatings(c, call, esc, login);
     redraw = shelf();
+    ratings.restore();
     player().catch(() => {});
   }
   if (current && $("#info")) {
@@ -2336,6 +2345,12 @@ async function init() {
         });
         session.ticket = result.id;
         localStorage.removeItem("githubRetryAt");
+        const back = ratingReturn(q.get("state"));
+        if (back) {
+          delete session.afterLogin;
+          location.replace(back);
+          return;
+        }
       } finally {
         delete session.verifier;
       }
@@ -2367,7 +2382,8 @@ async function init() {
   }
   $("#login").textContent = "관리";
   if (redraw || admin) {
-    ratings = quickRatings(c, call, esc);
+    ratings ??= quickRatings(c, call, esc, login);
+    ratings.authorize();
     redraw?.();
   }
   $("#quick").innerHTML =

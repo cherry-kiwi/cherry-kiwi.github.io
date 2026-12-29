@@ -27,8 +27,7 @@ export const mediaTypes = new Map([
 // Keep saved links and drafts useful after the reorganization. A real category or
 // tag added later always takes precedence over a historical name.
 const oldFolders = new Map([
-  ["게임 › 플레이 일지", ["게임 › 플레이 기록", "플레이 일지"]],
-  ["게임 › 게임 후기", ["게임 › 플레이 기록", "게임 후기"]],
+  ["게임 › 게임 후기", ["게임 › 후기"]],
   ["게임 › 공략·자료", ["게임 › 자료실", "공략"]],
   ["게임 기획 › 분석", ["게임 › 기획 분석"]],
   ["게임 기획 › UI/UX", ["게임 › 자료실", "UIUX"]],
@@ -43,6 +42,14 @@ export function priorFolder(category, cats) {
   return alias && !cats.includes(category) && cats.includes(alias[0])
     ? alias
     : [category];
+}
+
+export function draftFolder(category, cats, tags) {
+  if (category === "게임 › 플레이 기록" && !cats.includes(category)) {
+    const dest = split(tags).includes("게임 후기") ? "게임 › 후기" : "게임 › 플레이 일지";
+    if (cats.includes(dest)) return dest;
+  }
+  return priorFolder(category, cats)[0];
 }
 
 const aliases = new Map(

@@ -213,3 +213,25 @@ body[data-layout="tags"] .heading, .recentItem, .entry { border-bottom: 1px soli
   #watchlist .watchTools { padding-bottom: 6px; }
   #watchlist .watchTools > button { margin-left: auto; }
 }
+
+/* The stars and the numeric picker have their own targets above the card link. */
+.rateView .reviewScore svg { pointer-events: none; }
+.rateView .reviewScore[data-preview] svg { opacity: 1; }
+.rateView .reviewScore[data-preview] strong { color: var(--berry); }
+.rateControl select { cursor: pointer; }
+.rateControl .reviewScore strong { min-width: 36px; }
+.rateSlot.changed .reviewScore strong { border-radius: 4px; }
+.ratingTray {
+  background: #fffefd; border: 1px solid #ddc9cf; border-radius: 12px;
+  box-shadow: 0 4px 18px #40132c1c; color: var(--ink);
+}
+.ratingTray button { background: white; border: 1px solid var(--rule); border-radius: 7px; min-height: 40px; }
+.ratingTray .active { border-color: #c6889b; background: #f4d3dd; }
+.ratingTray button:enabled:hover { color: var(--berry); border-color: var(--berry); }
+@media (max-width: 380px) {
+  .ratingTray { padding: 7px; }
+  .ratingTray button { padding-inline: 9px; }
+}
+@container quick-score (max-width: 130px) {
+  .rateControl .reviewScore strong { min-width: 0; }
+}

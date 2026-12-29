@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { priorFolder, tagResolver, tidyTags, typeFor } from "./taxonomy.js";
+import { draftFolder, priorFolder, tagResolver, tidyTags, typeFor } from "./taxonomy.js";
 import { reviewHeader } from "./review.js";
 
 test("combined categories and child folders keep their editing templates", () => {
   assert.equal(typeFor("게임 › 플레이 기록"), "게임");
+  assert.equal(typeFor("게임 › 플레이 일지"), "게임");
+  assert.equal(typeFor("게임 › 후기"), "게임");
   assert.equal(typeFor("게임 › 기획 분석"), "분석");
   assert.equal(typeFor("게임 › 자료실"), "게임");
   assert.equal(typeFor("영화·드라마"), "영화");
@@ -12,6 +14,15 @@ test("combined categories and child folders keep their editing templates", () =>
   assert.equal(typeFor("강의·인터뷰 › 게임 디자인"), "공부");
   assert.equal(typeFor("기록 › 드라마"), "드라마");
   assert.equal(typeFor("직접 만든 분류"), "기타");
+});
+
+test("old game drafts and review bookmarks follow the split", () => {
+  const diary = "게임 › 플레이 일지", reviews = "게임 › 후기";
+  const old = "게임 › 플레이 기록", cats = [diary, reviews];
+  assert.equal(draftFolder(old, cats, "게임 후기,퍼즐"), reviews);
+  assert.equal(draftFolder(old, cats, undefined), diary);
+  assert.equal(draftFolder(old, [...cats, old], "게임 후기"), old);
+  assert.deepEqual(priorFolder("게임 › 게임 후기", cats), [reviews]);
 });
 
 test("bookmarks follow renamed categories without taking over a reused name", () => {
