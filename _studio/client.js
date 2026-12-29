@@ -1,7 +1,7 @@
 import { glyph } from "./icons.js";
-import { tree, flat, sep, folderManager } from "./folders.js";
+import { tree, sep, folderManager } from "./folders.js";
 import { typeFor, priorFolder, draftFolder, mediaTypes, tagKey, tagResolver, tidyTags } from "./taxonomy.js";
-import { uploadDraft, downloadDraft } from "./draft-codec.js";
+import { digest, uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
 import { quickRatings, ratingReturn } from "./quick-ratings.js";
 import { watchlist } from "./watchlist.js";
@@ -11,7 +11,9 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 import {
   canRate,
-  isVideo,
+  mediaFolder,
+  readingTypes,
+  typeLabel,
   videoTypes,
   types,
   fields,
@@ -37,7 +39,7 @@ const join = (xs, fn) => xs.map(fn).join(""),
 const btn = (action, label, cls = "") =>
   `<button type="button" data-act="${esc(action)}" class="${cls}">${esc(label)}</button>`;
 const options = (list, v) =>
-  join(list, (x) => `<option ${v === x ? "selected" : ""}>${esc(x)}</option>`);
+  join(list, (x) => `<option value="${esc(x)}" ${v === x ? "selected" : ""}>${esc(list === types ? typeLabel(x) : x)}</option>`);
 const admin = $("#admin"),
   api = document.body.dataset.api,
   cloud = api?.startsWith("https://") || api === "/sync",
@@ -615,7 +617,9 @@ async function view(a) {
     panel(
       title,
       `<div class="row pickHead"><h2>카테고리 선택</h2><button id="addCat">＋ 카테고리 추가</button><button id="manageCats" aria-expanded="false" aria-controls="writeFolders">수정 · 삭제</button></div>
-    <div class="types" id="pickCats">${join(flat(tree(cats)), ([k]) => btn("start:" + k, k))}</div><div id="writeFolders" class="categoryManager" hidden></div>`,
+    <div class="pickTree" id="pickCats">${join(tree(cats), ({name,kids}) => kids.length
+      ? `<details><summary>${glyph("folder")}${esc(name)}</summary><div>${join(kids,k=>btn("start:"+name+sep+k.name,k.name))}</div></details>`
+      : btn("start:" + name, name))}</div><div id="writeFolders" class="categoryManager" hidden></div>`,
     );
     const box = $("#writeFolders"),
       grid = $("#pickCats"),
@@ -1079,10 +1083,11 @@ function renderBody(record) {
     (node) => node.outerHTML ?? (node.nodeType === 3 ? esc(node.data) : "")));
 }
 function newPost(category, type = typeFor(category), values = {}) {
-  if (category === "영상" && cats.includes("영상 › " + type)) category = "영상 › " + type;
+  const folder = mediaFolder(type);
+  if (folder && category === folder.split(sep)[0] && cats.includes(folder)) category = folder;
   return editor({
     type, category,
-    tags: mediaTypes.has(category) ? type : "",
+    tags: mediaTypes.has(category) ? typeLabel(type) : "",
     id: uid(), head: c.head, files: {},
     body: s.template || (canRate(category) ? reviewTemplate : templates[type] || ""),
     source: false,
@@ -1090,9 +1095,7 @@ function newPost(category, type = typeFor(category), values = {}) {
   });
 }
 function writeFromWatchlist({ type, title, completed }) {
-  const group = type === "게임" ? "게임 › 후기" :
-    videoTypes.includes(type) ? "영상 › " + type :
-    ["독서", "만화"].includes(type) ? "책·만화" : "기타";
+  const group = type === "게임" ? "게임 › 후기" : mediaFolder(type) || "기타";
   const category = [group, type, group.split(sep)[0]].find(k => cats.includes(k))
     || cats.find(k => typeFor(k) === type);
   if (!category) {
@@ -1195,15 +1198,16 @@ function editor(d) {
         const choices = mediaTypes.get(d.category);
         if (choices?.includes(previous)) {
           const labels = split(d.tags);
-          const i = labels.indexOf(previous);
+          const i = labels.findIndex(t => t === previous || t === typeLabel(previous));
           if (i >= 0) {
-            if (choices.includes(d.type)) labels[i] = d.type;
+            if (choices.includes(d.type)) labels[i] = typeLabel(d.type);
             else labels.splice(i, 1);
             $('[data-key="tags"]').value = d.tags = uniq(labels).join(", ");
           }
         }
-        if (isVideo(d.category) && cats.includes("영상 › " + d.type))
-          syncCategory("영상 › " + d.type);
+        const folder = mediaFolder(d.type);
+        if (folder && choices?.includes(d.type) && cats.includes(folder))
+          syncCategory(folder);
         else visibility();
       }
       if (k === "category") syncCategory(d.category, previous);
@@ -1264,16 +1268,15 @@ function syncCategory(category, previous = live.category) {
   if (category !== previous) {
     const oldType = live.type;
     const next = typeFor(category);
-    if (isVideo(category) || category.startsWith("게임 › ") ||
-        (category === "책·만화" && !mediaTypes.get(category).includes(oldType))) {
+    if (mediaTypes.has(category) || category.startsWith("게임 › ")) {
       live.type = next;
       $('[data-key="type"]').value = next;
     }
     const tags = split(live.tags);
-    const index = tags.indexOf(oldType);
+    const index = tags.findIndex(t => t === oldType || t === typeLabel(oldType));
     if (index >= 0 && mediaTypes.has(previous) && oldType !== live.type)
       tags.splice(index, 1);
-    if (mediaTypes.has(category) && !tags.includes(live.type)) tags.unshift(live.type);
+    if (mediaTypes.has(category) && !tags.includes(typeLabel(live.type))) tags.unshift(typeLabel(live.type));
     $('[data-key="tags"]').value = live.tags = tags.join(", ");
   }
   live.category = category;
@@ -1283,8 +1286,8 @@ function syncCategory(category, previous = live.category) {
   visibility();
 }
 function visibility() {
-  $('[data-key="type"]').parentElement.hidden = isVideo(live.category) && live.category !== "영상";
-  $(".preferences .fields").previousElementSibling.textContent = "작품 정보　·　" + live.type;
+  $('[data-key="type"]').parentElement.hidden = mediaTypes.has(live.category) && live.category.includes(sep);
+  $(".preferences .fields").previousElementSibling.textContent = "작품 정보　·　" + typeLabel(live.type);
   for (const k of ["director", "year", "episode", "studio"]) {
     const input = $('[data-key="' + k + '"]');
     input.parentElement.firstChild.nodeValue = fieldName(live.type, k);
@@ -1293,8 +1296,8 @@ function visibility() {
   for (const [k, ts] of Object.entries({
     developer: ["게임", "분석"],
     hours: ["게임", "분석"],
-    director: [...videoTypes, "만화"],
-    episode: ["드라마", "다큐", "애니", "만화", "게임"],
+    director: [...videoTypes, ...readingTypes],
+    episode: ["드라마", "다큐", "애니", "만화", "웹툰", "게임"],
   }))
     $('[data-key="' + k + '"]').parentElement.hidden = !ts.includes(live.type);
 }
@@ -1792,14 +1795,15 @@ async function lockProof(password, id) {
     x.toString(16).padStart(2, "0"),
   ).join("");
 }
-async function readProtected(p, password) {
+async function readProtected(p, password, showMedia = false) {
   const rev = p.meta.lockRev;
-  const { token, pieces } =
+  const { token, pieces, media } =
     password === undefined
       ? await call("/locked/owner", { rev })
       : await call("/locked/open", {
           rev,
           proof: await lockProof(password, p.meta.id_archive),
+          postProof: await digest(await lockProof(password, "default-v1") + ":" + p.meta.id_archive),
         });
   const parts = [];
   let next = 0;
@@ -1825,6 +1829,7 @@ async function readProtected(p, password) {
   }
   return {
     ...data.notes,
+    ...(showMedia ? { media } : {}),
     body: data.body,
     cover: data.cover || "",
     tags: data.tags || "",
@@ -1848,9 +1853,27 @@ function protectedPage(p) {
     buttons.forEach((b) => (b.disabled = true));
     status.textContent = "확인 중…";
     try {
-      const data = { ...await readProtected(p, password), category: p.category };
+      const data = { ...await readProtected(p, password, true), category: p.category };
       const template = document.createElement("template");
       template.innerHTML = renderBody(data);
+      for (const figure of template.content.querySelectorAll("figure[data-clip]")) {
+        const video = document.createElement("video");
+        if (!/^[a-f0-9-]{36}$/.test(figure.dataset.clip)) continue;
+        video.controls = true;
+        video.playsInline = true;
+        video.crossOrigin = "anonymous";
+        video.preload = "none";
+        video.setAttribute("aria-label", figure.textContent.trim());
+        video.src = api + "/locked/video/" + figure.dataset.clip + "?ticket=" + encodeURIComponent(data.media);
+        video.addEventListener("error", () => {
+          video.after("영상을 불러올 수 없어요. 새로고침 후 글을 다시 열어 주세요.");
+        }, { once: true });
+        figure.append(video);
+        figure.closest("details")?.addEventListener("toggle", e => {
+          if (!e.target.open) video.pause();
+        });
+        video.onplay = () => all("video", root).forEach(v => { if (v !== video) v.pause(); });
+      }
       showImagesFor(template.content, data.files);
       input.value = "";
       root.replaceChildren(template.content);
@@ -1909,7 +1932,7 @@ function publish() {
 ${
   !live.path || live.lockRev
     ? `<label class="lockOption"><input id="protectedMode" type="checkbox" ${live.locked ? "checked" : ""} ${live.lockRev ? "disabled" : ""}> 비밀번호 보호</label>
-<div id="lockOptions" ${live.locked ? "" : "hidden"}><small>제목, 카테고리, 발행일은 공개돼요. 본문과 새로 첨부한 이미지는 비밀번호로 보호돼요.</small><label>${live.lockRev ? "새 비밀번호 · 비워 두면 기존 비밀번호 유지" : "글 비밀번호"}<input type="password" id="lockPass" autocomplete="new-password" minlength="8" maxlength="128" placeholder="8자 이상"></label><label>비밀번호 확인<input type="password" id="lockCheck" autocomplete="new-password" maxlength="128"></label></div>`
+<div id="lockOptions" ${live.locked ? "" : "hidden"}><small>제목, 카테고리, 발행일은 공개돼요. 본문과 첨부 파일은 비밀번호로 보호돼요.</small><label>${live.lockRev ? "새 비밀번호 · 비워 두면 기존 비밀번호 유지" : "글 비밀번호 · 비워 두면 기본 비밀번호 사용"}<input type="password" id="lockPass" autocomplete="new-password" minlength="6" maxlength="128" placeholder="직접 지정할 때만 6자 이상"></label><label>비밀번호 확인<input type="password" id="lockCheck" autocomplete="new-password" maxlength="128"></label></div>`
     : ""
 }<label>카테고리<select id="pubcat">${options(cats, live.category)}</select></label>
  <label>태그<input id="pubtags" value="${esc(live.tags)}"></label><label>발행 시각 · 한국 시간<input id="pubtime" type="datetime-local" max="${kstMinute()}" value="${esc(live.publishedAt)}"></label><small>비워 두면 지금 시각으로 발행합니다. 예약 발행은 지원하지 않아요.</small>
@@ -1933,8 +1956,8 @@ ${
     let proof;
     if (live.locked) {
       const password = $("#lockPass", m).value;
-      if ((!live.lockRev || password) && password.trim().length < 8)
-        return warn(Error("글 비밀번호를 8자 이상 입력해 주세요."));
+      if (password && password.trim().length < 6)
+        return warn(Error("글 비밀번호를 6자 이상 입력해 주세요."));
       if (password !== $("#lockCheck", m).value)
         return warn(Error("비밀번호가 서로 달라요."));
       if (password) proof = await lockProof(password, live.id);
@@ -2054,7 +2077,7 @@ async function action(e) {
     if (a === "delete") {
       if (
         !confirm(
-          "공개 글을 삭제하고 이 브라우저 휴지통에 보관할까요? 이미지는 유지됩니다.",
+          "「" + p.meta.title + "」 글을 삭제할까요?\n이 브라우저의 휴지통에 보관하고 첨부 파일은 유지해요.",
         )
       )
         return;
@@ -2426,14 +2449,16 @@ async function init() {
   $("#quick").innerHTML =
     btn("new", "글쓰기") +
     btn("dash", "관리") +
-    (current
-      ? join(["edit", "copy", "delete"], (a, i) =>
-          btn(a + ":" + posts.indexOf(current), ["수정", "복제", "삭제"][i]),
-        )
-      : "") +
+    (current ? btn("copy:" + posts.indexOf(current), "복제") : "") +
     btn("draft", "초안") +
     btn("watchlist", "볼 예정") +
     btn("logout", "로그아웃");
+  if (current && $(".entryBar time")) {
+    const index = posts.indexOf(current);
+    $(".entryBar time").insertAdjacentHTML("beforebegin",
+      '<span class="postActions">' + btn("edit:" + index, "수정") +
+      btn("delete:" + index, "삭제") + "</span>");
+  }
   if (admin) {
     $("#quick").innerHTML = "";
     window.addEventListener("hashchange", () => {

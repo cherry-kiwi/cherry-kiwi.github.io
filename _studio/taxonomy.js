@@ -1,4 +1,4 @@
-import { split, types, videoTypes } from "./shared.js";
+import { mediaFolder, readingTypes, split, types, videoTypes } from "./shared.js";
 import { sep } from "./folders.js";
 
 // Categories describe where a post lives. Its type still selects the editor and review layout.
@@ -7,6 +7,7 @@ const defaults = new Map([
   ["영화·드라마", "영화"],
   ["영상", "영화"],
   ["책·만화", "만화"],
+  ["독서 › 책", "독서"],
   ["강의·인터뷰", "공부"],
 ]);
 
@@ -22,8 +23,9 @@ export function typeFor(category) {
 
 export const mediaTypes = new Map([
   ["영상", videoTypes],
-  ...videoTypes.map((type) => ["영상 › " + type, videoTypes]),
-  ["책·만화", ["만화", "독서"]],
+  ...videoTypes.map((type) => [mediaFolder(type), videoTypes]),
+  ["독서", readingTypes],
+  ...readingTypes.map((type) => [mediaFolder(type), readingTypes]),
 ]);
 
 // Keep saved links and drafts useful after the reorganization. A real category or
@@ -37,7 +39,9 @@ const oldFolders = new Map([
   ["영화·드라마", ["영상"]],
   ["감상 › 영화", ["영상 › 영화"]],
   ["감상 › 드라마", ["영상 › 드라마"]],
-  ["감상 › 만화", ["책·만화", "만화"]],
+  ["책·만화", ["독서"]],
+  ["감상 › 만화", ["독서 › 만화"]],
+  ["감상 › 독서", ["독서 › 책"]],
 ]);
 
 export function priorFolder(category, cats) {
@@ -48,6 +52,13 @@ export function priorFolder(category, cats) {
 }
 
 export function draftFolder(category, cats, tags, type) {
+  if (category === "책·만화" && !cats.includes(category)) {
+    const reading = [type, ...split(tags)]
+      .map((t) => t === "책" ? "독서" : t)
+      .find((t) => readingTypes.includes(t));
+    const target = mediaFolder(reading);
+    if (target && cats.includes(target)) return target;
+  }
   if (category === "영화·드라마" && !cats.includes(category)) {
     const video = videoTypes.includes(type) ? type : split(tags).find((t) => videoTypes.includes(t));
     if (cats.includes("영상 › " + video)) return "영상 › " + video;

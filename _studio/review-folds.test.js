@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseDocument, DomUtils } from "htmlparser2";
-import { canRate, videoTypes } from "./shared.js";
+import { canRate, mediaFolder, readingTypes, videoTypes } from "./shared.js";
 import { typeFor, draftFolder, priorFolder } from "./taxonomy.js";
 import { reviewHeader, foldsReview, gameScore, reviewBody } from "./review.js";
 import { reviewSections } from "./review-folds.js";
@@ -22,7 +22,8 @@ test("ratings follow the displayed category even for imported or recategorized r
   for (const category of [
     "영상",
     "게임 › 후기",
-    "책·만화",
+    "독서",
+    ...readingTypes.map(mediaFolder),
     ...videoTypes.map((t) => "영상 › " + t),
   ]) {
     assert.equal(canRate(category), true);

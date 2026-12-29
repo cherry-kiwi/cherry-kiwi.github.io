@@ -56,3 +56,12 @@ test("movie country is displayed for old and new tags", () => {
     assert.match(card, /1975년 · 호주/);
   }
 });
+test("reading paths keep old bookmarks and drafts", () => {
+  const cats = ["독서", "독서 › 책", "독서 › 만화", "독서 › 웹툰"];
+  assert.deepEqual(priorFolder("책·만화", cats), ["독서"]);
+  assert.deepEqual(priorFolder("감상 › 만화", cats), ["독서 › 만화"]);
+  for (const [i, type] of ["독서", "만화", "웹툰"].entries()) {
+    assert.equal(typeFor(cats[i + 1]), type);
+    assert.equal(draftFolder("책·만화", cats, "", type), cats[i + 1]);
+  }
+});

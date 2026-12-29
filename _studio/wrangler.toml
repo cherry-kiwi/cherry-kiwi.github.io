@@ -10,3 +10,6 @@ REPO = "cherry-kiwi/cherry-kiwi.github.io"
 binding = "DB"
 database_name = "taste-login"
 database_id = "321ba788-7282-4f55-bd48-b105ff8680db"
+[[kv_namespaces]]
+binding = "PRIVATE_MEDIA"
+id = "7c044e11827a4a299ec14c5c7d2ac389"

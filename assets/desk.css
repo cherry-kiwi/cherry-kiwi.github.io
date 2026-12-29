@@ -235,3 +235,63 @@ body[data-layout="tags"] .heading, .recentItem, .entry { border-bottom: 1px soli
 @container quick-score (max-width: 130px) {
   .rateControl .reviewScore strong { min-width: 0; }
 }
+
+/* Keep custom artwork and the central portrait untouched. */
+.diaryCover .inkFrame:has(>img[src*="/banner-simple-"]) {
+  --stripe: transparent 0 12%, #d27b942c 12% 36%, transparent 36% 44%, #ae63743d 44% 47%,
+    transparent 47% 78%, #cc849532 78% 82%, transparent 82%;
+  background: linear-gradient(90deg, var(--stripe)), linear-gradient(var(--stripe)), #fffaf9;
+  background-size: clamp(22px, 4vw, 45px) clamp(22px, 4vw, 45px);
+  isolation: isolate;
+}
+.diaryCover .inkFrame > img[src*="/banner-simple-"] { mix-blend-mode: multiply; }
+.diaryCover .inkFrame:has(>img[src*="/banner-simple-"])::before {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 33% 49% at var(--spot, 46%) 50%, white 53%, transparent);
+}
+.diaryCover .inkCinema { --spot: 54%; }
+
+#admin .pickTree:not([hidden]) { display: grid; gap: 10px; margin: 20px 0; }
+#admin .pickTree details, #admin .pickTree > button {
+  background: white; border: 1px solid #e3d7da; border-radius: 8px; overflow: hidden;
+}
+#admin .pickTree summary, #admin .pickTree > button {
+  list-style: none; display: flex; align-items: center; gap: 10px; min-height: 52px;
+  padding: 10px 16px; font-weight: 650; cursor: pointer; font-size: 16px;
+}
+.pickTree summary::-webkit-details-marker { display: none; }
+.pickTree summary::after {
+  content: ""; margin: 0 4px 3px auto; width: 7px; height: 7px;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.pickTree [open] summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+.pickTree summary svg { width: 18px; height: 18px; fill: #f1c9d4; }
+#admin .pickTree :is(summary:hover, [open] summary, button:hover) { background: #fbf0f3; color: #8c344f; }
+.pickTree details > div {
+  padding: 10px; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px;
+}
+#admin .pickTree details button {
+  background: white; box-shadow: none; border: 1px solid #e5dadc; border-radius: 6px;
+  font-size: 14px; min-height: 44px; padding: 6px; word-break: keep-all;
+}
+#admin .pickTree details button:hover { border-color: #bf788d; color: #8c344f; }
+article .entryBar:has(.postActions) { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.entryBar .postActions { margin-left: auto; display: inline-flex; gap: 4px; }
+.entryBar .postActions button {
+  box-shadow: none; font-size: 13px; padding: 5px 10px; background: white;
+  border: 1px solid #e1d3d6; border-radius: 5px; color: inherit; min-height: 32px;
+}
+.entryBar .postActions button:last-child { color: #9d354c; }
+.entryBar .postActions button:hover { background: #fbf0f3; }
+.prose .clipDay { margin: 12px 0; border-block-end: 1px dotted #cfb8c0; }
+.prose .clipDay summary { cursor: pointer; padding: 12px 0; font-weight: 700; }
+.prose .clipDay summary small { margin-left: 10px; color: #944158; font-weight: 500; }
+.prose .clipDay figure[data-clip] { margin: 18px 0 32px; display: block; }
+.prose .clipDay figcaption { font-size: 16px; color: inherit; text-align: left; margin: 0 0 9px; }
+.prose .clipDay figcaption span { display: block; font-size: 14px; color: #865566; }
+.prose .clipDay video { display: block; width: 100%; aspect-ratio: 16/9; background: #181518; }
+@media(max-width: 600px) {
+  .pickTree details > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  article .entryBar .postActions { order: 3; margin: 0 0 0 auto; }
+  article .entryBar:has(.postActions) time { margin-left: auto; }
+}

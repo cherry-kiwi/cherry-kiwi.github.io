@@ -23,9 +23,10 @@ export async function openLocked(db, d, request, admin = false) {
     ).first();
     if (!allowed)
       fail("입력 횟수를 초과했어요. 5분 뒤 다시 시도해 주세요.", 429);
+    const proof = row.verifier.startsWith("default:") ? d.postProof : d.proof;
     if (
-      !/^[a-f0-9]{64}$/.test(d.proof) ||
-      (await digest(d.proof)) !== row.verifier
+      typeof proof !== "string" || !/^[a-f0-9]{64}$/.test(proof) ||
+      (await digest(proof)) !== row.verifier.replace(/^default:/, "")
     )
       fail("비밀번호가 맞지 않아요.");
     await db("DELETE FROM locked_attempts WHERE bucket=?", bucket).run();
@@ -38,10 +39,16 @@ export async function openLocked(db, d, request, admin = false) {
     d.rev,
     now + 300000,
   ).run();
-  return { token, pieces: row.pieces };
+  // Media grants are deliberately separate from the body token.
+  const media = crypto.randomUUID();
+  await db(
+    "INSERT INTO locked_sessions VALUES(?,?,?)",
+    "media:" + await digest(media), d.rev, now + 2 * 3600000,
+  ).run();
+  return { token, pieces: row.pieces, media };
 }
 export async function lockedPart(db, d) {
-  if (!Number.isSafeInteger(d.seq) || typeof d.token !== "string")
+  if (!Number.isSafeInteger(d.seq) || typeof d.token !== "string" || !/^[a-f0-9-]{36}$/.test(d.token))
     fail("잘못된 요청입니다.");
   const result = await db(
     "SELECT c.data FROM locked_content c JOIN locked_sessions s ON s.rev=c.rev WHERE s.token=? AND s.expires>? AND c.seq=?",
@@ -52,7 +59,7 @@ export async function lockedPart(db, d) {
   if (!result) fail("보호글을 다시 열어 주세요.", 404);
   return result;
 }
-export async function storeLocked(db, DB, d, previous, rev) {
+export async function storeLocked(db, DB, d, previous, rev, defaultKey) {
   let verifier;
   if (d.proof) {
     if (!/^[a-f0-9]{64}$/.test(d.proof)) fail("비밀번호를 확인하세요.");
@@ -65,6 +72,8 @@ export async function storeLocked(db, DB, d, previous, rev) {
         d.id,
       ).first()
     )?.verifier;
+  if (!previous && !d.proof && /^[a-f0-9]{64}$/.test(defaultKey))
+    verifier = "default:" + await digest(await digest(defaultKey + ":" + d.id));
   if (!verifier) fail("보호글 비밀번호를 설정하세요.");
   const payload = JSON.stringify({
     body: d.body,

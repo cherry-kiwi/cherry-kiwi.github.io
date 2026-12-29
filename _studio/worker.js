@@ -1,4 +1,5 @@
 import { openLocked, lockedPart, storeLocked } from "./locked.js";
+import { serveClip } from "./private-video.js";
 import { draftAPI, removeDraft } from "./draft-api.js";
 import { watchlistAPI } from "./watchlist-api.js";
 import YAML from "yaml";
@@ -508,7 +509,7 @@ async function handle(request, e) {
   const locking = d.action === "save" && d.locked;
   if (locking) d.lockRev = crypto.randomUUID();
   const fileChanges = changes(catalog, d);
-  if (locking) await storeLocked(db, e.DB, d, previous, d.lockRev);
+  if (locking) await storeLocked(db, e.DB, d, previous, d.lockRev, e.DEFAULT_LOCK_KEY);
   const result = await gh("graphql", {
     query:
       "mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}",
@@ -538,11 +539,13 @@ export default {
   async fetch(req, env) {
     const headers = {
       "Access-Control-Allow-Origin": env.SITE,
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, Range",
+      "Access-Control-Allow-Methods": "POST, GET, HEAD, OPTIONS",
       "Cache-Control": "no-store",
     };
     try {
+      if (new URL(req.url).pathname.startsWith("/locked/video/") && req.method !== "OPTIONS")
+        return await serveClip(req, env, headers);
       return Response.json(await handle(req, env), { headers });
     } catch (err) {
       return Response.json(

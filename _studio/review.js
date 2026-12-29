@@ -1,10 +1,12 @@
-import { canRate, fields, flags, isVideo, split } from "./shared.js";
+import { canRate, fields, flags, split } from "./shared.js";
 
 const labels = {
   영화: { year: "개봉 연도 · 국가" },
   드라마: { year: "공개 연도", director: "연출" },
   다큐: { year: "공개 연도", director: "감독" },
   애니: { year: "공개 연도", director: "감독" },
+  독서: { year: "출간 연도", director: "저자", studio: "출판사" },
+  웹툰: { year: "연재 시작 연도", director: "작가", studio: "제작사", episode: "회차" },
   만화: {
     year: "출간 연도",
     director: "작가",
@@ -13,7 +15,7 @@ const labels = {
   },
 };
 export const isReview = (d) => Object.hasOwn(labels, d.type) || canRate(d.category);
-export const foldsReview = (d) => d.category === "게임 › 후기" || isVideo(d.category);
+export const foldsReview = (d) => canRate(d.category);
 // Some imported reviews have a standalone hand-typed score just above the plot.
 // Respect an explicit selection, including a later reset to zero.
 const importedScore = /<p style="text-align:center">(★{1,5})<\/p>\s*(?=<details><summary>줄거리<\/summary>)/;
@@ -100,7 +102,7 @@ function facts(d, title) {
     row("director"),
     !movie && !tv && row("studio"),
     [
-      game ? "출시" : movie ? "개봉" : tv ? "공개" : "출간",
+      game ? "출시" : movie ? "개봉" : tv ? "공개" : d.type === "웹툰" ? "연재 시작" : "출간",
       group(release, ...places, country, tv && d.platform),
     ],
     ["장르", group(...split(d.genre))],
@@ -157,7 +159,7 @@ export function reviewHeader(d) {
       '"></figure>'
     : "";
   const details =
-    (canRate(d.category) ? reviewScore(d, foldsReview(d)) : "") +
+    (canRate(d.category) ? reviewScore(d, true) : "") +
     facts(d, title) +
     (d.line ? '<p class="reviewLine">' + escape(d.line) + "</p>" : "");
   const summary =

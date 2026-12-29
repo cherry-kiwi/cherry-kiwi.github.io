@@ -15,13 +15,21 @@ export function split(s) {
   ];
 }
 export const types =
-  "영화 게임 드라마 다큐 애니 만화 독서 분석 공부 일상 한줄평 결산 기타".split(" ");
+  "영화 게임 드라마 다큐 애니 독서 만화 웹툰 분석 공부 일상 한줄평 결산 기타".split(" ");
 export const videoTypes = ["영화", "드라마", "다큐", "애니"];
-export const watchTypes = [...videoTypes, "만화", "독서", "게임", "기타"];
+// Keep the existing stored book type for synced drafts and watchlist entries.
+export const readingTypes = ["독서", "만화", "웹툰"];
+export const typeLabel = (type) => type === "독서" ? "책" : type;
+export const watchTypes = [...videoTypes, ...readingTypes, "게임", "기타"];
+export const mediaFolder = (type) =>
+  readingTypes.includes(type) ? "독서 › " + typeLabel(type) :
+  videoTypes.includes(type) ? "영상 › " + type : undefined;
 export const isVideo = (category) =>
-  category === "영상" || videoTypes.some((type) => category === "영상 › " + type);
+  category === "영상" || videoTypes.some((type) => category === mediaFolder(type));
+export const isReading = (category) =>
+  category === "독서" || readingTypes.some((type) => category === mediaFolder(type));
 export const canRate = (category) =>
-  isVideo(category) || category === "게임 › 후기" || category === "책·만화";
+  isVideo(category) || category === "게임 › 후기" || isReading(category);
 export const fields = {
   work: "작품명",
   original: "원제",

@@ -1,6 +1,4 @@
-import { watchTypes } from "./shared.js";
-
-const label = (type) => (type === "독서" ? "책" : type);
+import { typeLabel as label, watchTypes } from "./shared.js";
 const choices = (type) =>
   watchTypes
     .map(
