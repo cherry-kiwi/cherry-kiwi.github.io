@@ -24,6 +24,8 @@ const encode = (value) => {
 };
 const kst = () => new Date(Date.now() + 32400000).toISOString().slice(0, 10);
 const uuid = /^[a-f0-9-]{36}$/;
+const validRating = (n) =>
+  typeof n === "number" && Number.isInteger(n * 2) && n >= 0 && n <= 5;
 function safeText(x) {
   check(typeof x === "string" && x.length <= 4096 && !/[{}\0]/.test(x));
   return x;
@@ -39,6 +41,21 @@ export function changes(c, d) {
     deletions = [],
     add = (path, text) => additions.push({ path, contents: encode(text) });
   const before = c.posts.find((x) => x.path === d.path);
+  if (d.action === "ratings") {
+    // A card can only change the score. Source everything else from the
+    // deployed revision, including legacy metadata and the original body.
+    check(Array.isArray(d.ratings) && d.ratings.length && d.ratings.length <= c.posts.length);
+    const available = new Map(c.posts.map((p) => [p.path, p]));
+    for (const entry of d.ratings) {
+      const p = available.get(entry?.path);
+      check(p && postPath.test(p.path) && !p.meta.lockRev, "별점을 바꿀 수 없는 글입니다.");
+      check(validRating(entry.rating), "0~5 사이의 별점을 0.5점 단위로 입력해 주세요.");
+      available.delete(p.path);
+      const meta = { ...p.meta, rating: entry.rating };
+      add(p.path, "---\n" + YAML.stringify(meta, { lineWidth: 0 }) + "---\n" + p.body);
+    }
+    return { additions, deletions };
+  }
   if (d.action === "save") {
     check(
       !before?.meta.lockRev || (d.locked && d.id === before.meta.id_archive),
@@ -185,7 +202,7 @@ export function changes(c, d) {
     m.categories = [safeText(d.category || m.type)];
     m.tags = split(safeText(d.tags || ""));
     m.rating = Number(d.rating || 0);
-    check(Number.isInteger(m.rating * 2) && m.rating >= 0 && m.rating <= 5);
+    check(validRating(m.rating));
     m.cover = asset(d.cover);
     if (map[path]) {
       delete map[path];

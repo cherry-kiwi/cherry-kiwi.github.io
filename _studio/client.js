@@ -3,6 +3,7 @@ import { tree, flat, sep, folderManager } from "./folders.js";
 import { typeFor, priorFolder, mediaTypes, tagKey, tagResolver, tidyTags } from "./taxonomy.js";
 import { uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
+import { quickRatings } from "./quick-ratings.js";
 import { isReview, isFilmOrDrama, reviewScore, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -43,6 +44,7 @@ let c,
   cats,
   tags,
   current,
+  ratings,
   db,
   dirty = false,
   busy = false,
@@ -375,7 +377,8 @@ function shelf() {
     $("#cards").className = list ? "list" : "grid";
     $("#cards").innerHTML =
       join(rows.slice((page - 1) * s.limit, page * s.limit), (p) => {
-        const n = posts.indexOf(p) % 4;
+        const index = posts.indexOf(p), n = index % 4;
+        const score = ratings?.control(index);
         const art = p.meta.lockRev
           ? '<span class="lockBadge">🔒 보호글</span>'
           : p.meta.spoiler
@@ -388,20 +391,21 @@ function shelf() {
                 (n > 1 ? 99 : 1) +
                 '%"></div></div>';
         return (
-          '<a class="card" href="' +
-          esc(p.url) +
-          '"><div class="pic">' +
+          (score ? '<div class="card rateCard">' : '<a class="card" href="' + esc(p.url) + '">') +
+          '<div class="pic">' +
           art +
           '</div><div class="copy"><div><em>' +
           esc(p.category.split(sep).at(-1)) +
           "</em><small>" +
           p.date.replaceAll("-", ".") +
           "</small></div><strong>" +
+          (score ? '<a class="openCard" href="' + esc(p.url) + '">' : "") +
           (p.meta.pin ? "◆ " : "") +
           esc(p.meta.title) +
+          (score ? "</a>" : "") +
           "</strong>" +
-          cardRating(p.meta) +
-          "</div></a>"
+          (score || cardRating(p.meta)) +
+          (score ? "</div></div>" : "</div></a>")
         );
       }) || "<p>아직 기록이 없습니다.</p>";
     $("#pages").innerHTML =
@@ -430,6 +434,7 @@ function shelf() {
     draw();
   };
   draw();
+  return draw;
 }
 
 function openDB() {
@@ -530,9 +535,7 @@ function panel(title, html) {
 }
 function row(p) {
   const i = posts.indexOf(p);
-  const score = cardRating(p.meta);
-  const film = isFilmOrDrama(p.meta);
-  return `<div class="entry"><a href="${esc(p.url)}">${esc(p.meta.title)}<small>　${p.date} · ${esc(p.category)}${film ? "" : "　" + score}</small>${film ? score : ""}</a>${btn("edit:" + i, "수정")}${btn("copy:" + i, "복제")}${btn("delete:" + i, "삭제")}</div>`;
+  return `<div class="entry"><a href="${esc(p.url)}">${esc(p.meta.title)}<small>　${p.date} · ${esc(p.category)}</small></a>${ratings.control(i)}${btn("edit:" + i, "수정")}${btn("copy:" + i, "복제")}${btn("delete:" + i, "삭제")}</div>`;
 }
 async function status(sha) {
   const el = $("#deploy");
@@ -1942,6 +1945,7 @@ async function action(e) {
   if (a === "login") return login();
   if (busy) return;
   if (a === "logout") {
+    if (ratings && !ratings.leave()) return;
     if (live && (dirty || live.unsynced)) await save();
     await saveTail;
     await call("/logout");
@@ -1962,6 +1966,7 @@ async function action(e) {
   ) {
     if (!admin)
       return go("/admin/#" + a + ":" + encodeURIComponent(p?.path || ""));
+    if (ratings && !ratings.leave()) return;
     if (saving) await saveTail;
     if (live && (dirty || live.unsynced)) await save();
     if (dirty && !confirm("저장하지 않은 변경을 두고 이동할까요?")) return;
@@ -2227,6 +2232,7 @@ $("#openMenu").onclick = () =>
       '">메일</a><a href="/admin/">관리</a><a href="/admin/#new">글쓰기</a><a href="/about/">소개</a><a href="/feed.xml">RSS</a></nav>',
   );
 async function init() {
+  let redraw;
   c = await (await fetch("/catalog.json", { cache: "no-store" })).json();
   s = c.settings;
   posts = c.posts;
@@ -2239,7 +2245,7 @@ async function init() {
     bookForm();
   }
   if ($("#cards")) {
-    shelf();
+    redraw = shelf();
     player().catch(() => {});
   }
   if (current && $("#info")) {
@@ -2329,6 +2335,10 @@ async function init() {
     return;
   }
   $("#login").textContent = "관리";
+  if (redraw || admin) {
+    ratings = quickRatings(c, call, esc);
+    redraw?.();
+  }
   $("#quick").innerHTML =
     btn("new", "글쓰기") +
     btn("dash", "관리") +
@@ -2368,7 +2378,7 @@ async function init() {
   }
 }
 window.addEventListener("beforeunload", (e) => {
-  if (dirty || busy || saving) {
+  if (dirty || busy || saving || ratings?.unsaved) {
     e.preventDefault();
     e.returnValue = "";
   }

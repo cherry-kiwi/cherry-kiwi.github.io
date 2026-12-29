@@ -38,10 +38,10 @@ export function reviewBody(html, d) {
 
 export const isFilmOrDrama = (d) => d.type === "영화" || d.type === "드라마";
 
-export function reviewScore(d) {
+export function reviewScore(d, showEmpty = false) {
   const value = Number(d.rating);
   const rated = value > 0 && value <= 5 && Number.isInteger(value * 2);
-  if (!rated && !isFilmOrDrama(d)) return "";
+  if (!rated && !isFilmOrDrama(d) && !showEmpty) return "";
   const n = rated ? value : 0;
   const star = (fill, half = false) =>
     '<svg aria-hidden="true" viewBox="0 0 24 24"' +
