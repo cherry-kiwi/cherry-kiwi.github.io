@@ -2066,8 +2066,10 @@ async function action(e) {
     nav.some(([k]) => k === a) ||
     ["edit", "copy", "delete", "draft"].includes(a)
   ) {
-    if (!admin)
+    if (!admin && !(a === "delete" && current && p === current))
       return go("/admin/#" + a + (v && p?.path ? ":" + encodeURIComponent(p.path) : ""));
+    if (!p && ["edit", "copy", "delete"].includes(a))
+      throw Error("글을 찾지 못했어요. 새로고침 후 다시 확인해 주세요.");
     if (ratings && !ratings.leave()) return;
     if (saving) await saveTail;
     if (live && (dirty || live.unsynced)) await save();
@@ -2081,6 +2083,7 @@ async function action(e) {
         )
       )
         return;
+      db ??= await openDB();
       const trash = {
         ...(await editable(p)),
         id: uid(),
