@@ -383,7 +383,7 @@ function shelf() {
       }) + "</div>";
     const total = Math.ceil(rows.length / s.limit);
     page = Math.min(page, total || 1);
-    $("#cards").className = list ? "list" : "grid";
+    $("#cards").className = list ? "list" : tag === "스팀" ? "grid steamGallery" : "grid";
     $("#cards").innerHTML =
       join(rows.slice((page - 1) * s.limit, page * s.limit), (p) => {
         const index = posts.indexOf(p), n = index % 4;

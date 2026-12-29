@@ -290,6 +290,19 @@ article .entryBar:has(.postActions) { display: flex; gap: 8px; flex-wrap: wrap; 
 .prose .clipDay figcaption { font-size: 16px; color: inherit; text-align: left; margin: 0 0 9px; }
 .prose .clipDay figcaption span { display: block; font-size: 14px; color: #865566; }
 .prose .clipDay video { display: block; width: 100%; aspect-ratio: 16/9; background: #181518; }
+.prose .text .steamHero { margin: 0 0 16px; display: block; }
+#cards.steamGallery .card .pic { aspect-ratio: 460 / 215; }
+.prose .text .steamHero img {
+  display: block; width: 100%; max-width: 540px; height: auto; margin: 0; border-radius: 6px;
+}
+.prose .text .steamFacts { font-size: 15px; margin: 0 0 16px; color: #62555a; }
+.prose .text .steamFacts strong { color: #963854; }
+.prose .text .steamBadge { border-left: 3px solid #e2a9b9; padding-left: 12px; color: #654753; }
+.prose .text .steamSource {
+  margin-block: 24px 0; border-top: 1px dashed #e0d1d6; padding-top: 12px;
+  font-size: 14px; overflow-wrap: anywhere;
+}
+.prose .text .steamSource a { color: #815264; }
 @media(max-width: 600px) {
   .pickTree details > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
   article .entryBar .postActions { order: 3; margin: 0 0 0 auto; }
