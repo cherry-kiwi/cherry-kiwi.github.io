@@ -2,7 +2,7 @@
 layout: archive-shell
 ---
 {% assign posted_time = page.date | archive_kst: "%H:%M" %}
-<div class="shelves">{% include folders.html %}<article>
+<div class="shelves">{% include folders.html %}{% include record-list.html hidden=true %}<article>
 <div class="entryBar">
   <a href="/" id="back">← 돌아가기</a>
   <span class="postActions" role="group" aria-label="게시글 관리" hidden>
@@ -15,4 +15,4 @@ layout: archive-shell
 {% if page.spoiler %}<details><summary>스포일러 포함 · 본문 펼치기</summary>{% endif %}
 <div class="prose"><!--BEGIN-BODY-->{{content}}<!--END-BODY--></div>
 {% if page.spoiler %}</details>{% endif %}
-<div id="postTags"></div><div id="related"></div></article></div>
+<div id="postTags"></div><div id="related"></div><!--POST-NAV--></article></div>

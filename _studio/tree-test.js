@@ -4,7 +4,8 @@ import { parse, split } from "./shared.js";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 const c = JSON.parse(fs.readFileSync("_site/catalog.json"));
-const p = c.posts[0],
+// This test edits a public post. The newest entry may be password-protected.
+const p = c.posts.find(item => !item.meta.lockRev && item.meta.archive_edit),
   decode = (x) => Buffer.from(x.contents, "base64").toString();
 const names = flat(
   tree(

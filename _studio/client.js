@@ -267,18 +267,12 @@ function info(d) {
   return `<div class="facts">${cover}${rows ? `<div>${rows}</div>` : ""}</div>`;
 }
 function shelf() {
-  const params = new URLSearchParams(location.search),
-    tagPage = document.body.dataset.layout === "tags";
-  const [cat, previousTag] = priorFolder(current?.category || params.get("cat") || "", cats);
-  const tag = tagResolver(tags, true)(params.get("tag") || previousTag || "");
-  // Older multi-speaker links used one tag containing every name.
-  const tagFilter = !tag ? [] : tags.includes(tag) ? [tag] : tag.split("·");
-  const oldGroup = !cats.includes(cat) && ["게임 기획", "감상"].includes(cat);
-  const allPlay = cat === "게임 › 플레이 기록" && !cats.includes(cat);
-  let page = Math.max(1, Number(params.get("p")) || 1),
-    list =
-      params.get("view") === "list" || document.body.dataset.layout === "blog",
-    reverse = params.has("old");
+  const panel = $("#recordList"), sidebar = $(".folders");
+  const original = $(".shelves > article, #guestbook");
+  const initialPath = location.pathname, initialLayout = document.body.dataset.layout;
+  const initialTitle = document.title;
+  const resolveTag = tagResolver(tags, true);
+  let cat, tag, tagPage, tagFilter, oldGroup, allPlay, page, list, reverse;
   const search = $("#search"),
     root = (x) => x.split(sep)[0],
     match = (x, p) => {
@@ -290,15 +284,11 @@ function shelf() {
           : root(p.category) === "강의·인터뷰" || p.category === "게임 › 기획 분석" || split(p.meta.tags).includes("UIUX");
       return !x || x === p.category || root(p.category) === x;
     };
-  search.value = params.get("q") || "";
-  if (params.has("search")) search.focus();
   const url = (x) => "/?cat=" + encodeURIComponent(x);
   const folders = tree(cats);
   const link = (x, label = x || "전체") =>
     '<a href="' +
     url(x) +
-    '"' + (cat === x ? ' aria-current="page"' : '') + ' class="' +
-    (cat === x ? "active" : "") +
     '"><span>' +
     esc(label) +
     "</span> <small>" +
@@ -315,9 +305,7 @@ function shelf() {
         (g.kids.length
           ? '<button aria-label="' +
             esc(g.name) +
-            ' 하위 카테고리" aria-expanded="' +
-            (root(cat) === g.name) +
-            '">⌄</button><div class="children">' +
+            ' 하위 카테고리" aria-expanded="false">⌄</button><div class="children">' +
             join(g.kids, (k) => link(g.name + sep + k.name, k.name)) +
             "</div>"
           : "") +
@@ -333,14 +321,8 @@ function shelf() {
     );
     b.setAttribute("aria-expanded", String(!open));
   };
-  if ($("#guestbook")) {
-    search.onkeydown = (e) => {
-      if (e.key === "Enter" && !e.isComposing)
-        go("/?q=" + encodeURIComponent(search.value));
-    };
-    return;
-  }
   if (current) {
+    const cat = current.category;
     $("#crumb").innerHTML = cat
       .split(sep)
       .map(
@@ -365,16 +347,9 @@ function shelf() {
         e.preventDefault();
         history.back();
       };
-    search.onkeydown = (e) => {
-      if (e.key === "Enter" && !e.isComposing)
-        go("/?q=" + encodeURIComponent(search.value));
-    };
-    return;
   }
   const counts = new Map();
-  if (tagPage && !tag) {
-    search.placeholder = "태그 검색";
-    search.setAttribute("aria-label", "태그 검색");
+  if (initialLayout === "tags") {
     for (const post of posts)
       for (const name of split(post.meta.tags))
         counts.set(name, (counts.get(name) || 0) + 1);
@@ -383,23 +358,124 @@ function shelf() {
     ["notice", "current", "playing", "recommended"].filter((k) => s[k]),
     (k) => "<p>" + esc(s[k]) + "</p>",
   );
+  function readLocation() {
+    const params = new URLSearchParams(location.search);
+    const atStart = location.pathname === initialPath;
+    const showOriginal = !!original && atStart;
+    const layout = atStart ? initialLayout : "home";
+    document.body.dataset.layout = layout;
+    tagPage = layout === "tags";
+    const [folder, previousTag] = priorFolder(
+      (showOriginal && current?.category) || params.get("cat") || "", cats,
+    );
+    cat = folder;
+    tag = resolveTag(params.get("tag") || previousTag || "");
+    tagFilter = !tag ? [] : tags.includes(tag) ? [tag] : tag.split("·");
+    oldGroup = !cats.includes(cat) && ["게임 기획", "감상"].includes(cat);
+    allPlay = cat === "게임 › 플레이 기록" && !cats.includes(cat);
+    page = Math.max(1, parseInt(params.get("p"), 10) || 1);
+    list = params.get("view") === "list" || layout === "blog";
+    reverse = params.has("old");
+    search.value = params.get("q") || "";
+    search.placeholder = tagPage && !tag ? "태그 검색" : "기록 검색";
+    search.setAttribute("aria-label", search.placeholder);
+    document.title = atStart ? initialTitle : s.name + " | Taste Archive";
+    for (const a of all("header nav > a[href='/'], header nav > a[href='/tags/']")) {
+      if (a.getAttribute("href") === (tagPage ? "/tags/" : "/") && layout !== "archive-shell")
+        a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+    // Keep the same folder nodes, including keyboard focus and horizontal scroll.
+    for (const a of all("#cats a")) {
+      const href = a.getAttribute("href");
+      const active = href === url(cat);
+      a.classList.toggle("active", active);
+      if (active) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+      const toggle = a.nextElementSibling;
+      if (toggle?.matches("button"))
+        toggle.setAttribute("aria-expanded", String(href === url(root(cat))));
+    }
+    if (original) {
+      if (!showOriginal && !original.hidden) {
+        for (const media of all("video, audio", original)) media.pause();
+        for (const frame of all("iframe[src]", original)) {
+          frame.dataset.pausedSrc = frame.src;
+          frame.removeAttribute("src");
+        }
+        original.dispatchEvent(new Event("leave-post"));
+      }
+      original.hidden = !showOriginal;
+      if (showOriginal) for (const frame of all("iframe[data-paused-src]", original)) {
+        frame.src = frame.dataset.pausedSrc;
+        delete frame.dataset.pausedSrc;
+      }
+      const copy = $('#quick [data-act^="copy:"]');
+      if (copy) copy.hidden = !showOriginal;
+    }
+    panel.hidden = showOriginal;
+    if (showOriginal) return;
+    if (!ratings) {
+      ratings = quickRatings(c, call, esc, login);
+      ratings.authorize(ownerVerified);
+      player().catch(() => {});
+    }
+    draw();
+  }
+  function navigate(to) {
+    const y = scrollY, menuY = sidebar.scrollTop, fromDetail = panel.hidden;
+    to.search = to.searchParams.toString();
+    if (to.href !== location.href) history.pushState(null, "", to);
+    readLocation();
+    sidebar.scrollTop = menuY;
+    // The new shelf can be shorter than the old one. Keep the first row
+    // visible in that case, without jumping back above the banner.
+    const start = $(".shelves").getBoundingClientRect().top + scrollY;
+    const end = $("#cards").getBoundingClientRect().bottom + scrollY;
+    const offset = innerWidth <= 780 ? sidebar.offsetHeight + 48 : 12;
+    const top = fromDetail || y + offset >= end ? Math.min(y, Math.max(0, start - 12)) : y;
+    window.scrollTo({ top, behavior: "instant" });
+  }
+  $(".shelves").addEventListener("click", e => {
+    const a = e.target.closest("#cats a, #crumb a, .allInCategory");
+    if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey ||
+        e.shiftKey || e.altKey || a.target || a.hasAttribute("download")) return;
+    const to = new URL(a.href);
+    if (to.origin !== location.origin || to.pathname !== "/" || !to.searchParams.has("cat")) return;
+    e.preventDefault();
+    if (list) to.searchParams.set("view", "list");
+    if (reverse) to.searchParams.set("old", "1");
+    navigate(to);
+  });
+  window.addEventListener("popstate", readLocation);
+  search.onkeydown = e => {
+    if (panel.hidden && e.key === "Enter" && !e.isComposing)
+      navigate(new URL("/?q=" + encodeURIComponent(search.value), location.origin));
+  };
   function draw() {
+    if (panel.hidden) return;
     const q = search.value.trim().toLowerCase();
     const u = new URL(location.href);
-    if (cat && cat !== params.get("cat")) u.searchParams.set("cat", cat);
-    if (tag && tag !== params.get("tag")) u.searchParams.set("tag", tag);
+    if (cat) u.searchParams.set("cat", cat);
+    if (tag) u.searchParams.set("tag", tag);
     for (const [k, v] of Object.entries({
       q: search.value,
-      p: page > 1 ? page : "",
       view: list ? "list" : "",
       old: reverse ? "1" : "",
     }))
       if (v) u.searchParams.set(k, v);
       else u.searchParams.delete(k);
-    history.replaceState(null, "", u);
+    const syncURL = () => {
+      if (page > 1) u.searchParams.set("p", page);
+      else u.searchParams.delete("p");
+      if (u.href !== location.href) history.replaceState(history.state, "", u);
+    };
     const heading = (t, n) =>
       ($("#heading").innerHTML = esc(t) + " <em>" + n + "</em>");
     if (tagPage && !tag) {
+      syncURL();
+      $("#filters").replaceChildren();
+      $("#pages").replaceChildren();
       const query = tagKey(q.replace(/^#+/, ""));
       const visible = tags
         .filter((t) => tagKey(t).includes(query))
@@ -419,7 +495,7 @@ function shelf() {
       (p) =>
         match(cat, p) &&
         tagFilter.every((name) => split(p.meta.tags).includes(name)) &&
-        JSON.stringify([{ ...p.meta, categories: [p.category] }, p.body]).toLowerCase().includes(q),
+        (!q || JSON.stringify([{ ...p.meta, categories: [p.category] }, p.body]).toLowerCase().includes(q)),
     );
     if (reverse) rows.reverse();
     rows.sort((a, b) => Number(!!b.meta.pin) - Number(!!a.meta.pin));
@@ -439,6 +515,7 @@ function shelf() {
       }) + "</div>";
     const total = Math.ceil(rows.length / s.limit);
     page = Math.min(page, total || 1);
+    syncURL();
     $("#cards").className = list ? "list" : tag === "스팀" ? "grid steamGallery" : "grid";
     $("#cards").innerHTML =
       join(rows.slice((page - 1) * s.limit, page * s.limit), (p) => {
@@ -476,34 +553,36 @@ function shelf() {
     const pager = $("#pages");
     pager.replaceChildren();
     if (total > 1) {
-      pager.setAttribute("aria-label", "페이지 이동");
-      const add = (n, text, label, arrow = false) => {
+      const add = (n, label, icon) => {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = text;
         button.setAttribute("aria-label", label);
-        if (arrow) button.disabled = n < 1 || n > total || n === page;
-        else if (n === page) {
+        if (icon) {
+          button.innerHTML = glyph(icon);
+          button.title = label;
+          button.disabled = n < 1 || n > total || n === page;
+        } else button.textContent = n;
+        if (!icon && n === page) {
           button.className = "active";
           button.setAttribute("aria-current", "page");
         }
         button.dataset.act = "pg:" + n;
         pager.append(button);
       };
-      add(1, "<<", "첫 페이지", true);
-      add(page - 1, "<", "이전 페이지", true);
+      add(1, "첫 페이지", "first");
+      add(page - 1, "이전 페이지", "previous");
       const start = Math.max(1, Math.min(page - 2, total - 4));
       for (let i = start; i <= Math.min(start + 4, total); i++)
-        add(i, i, i + "페이지");
-      add(page + 1, ">", "다음 페이지", true);
-      add(total, ">>", "마지막 페이지 (" + total + ")", true);
+        add(i, i + "페이지");
+      add(page + 1, "다음 페이지", "next");
+      add(total, "마지막 페이지 (" + total + ")", "last");
     }
   }
   search.oninput = () => {
     page = 1;
     draw();
   };
-  $(".wide").onclick = (e) => {
+  panel.onclick = (e) => {
     const a = e.target.closest("button")?.dataset.act;
     if (!a) return;
     if (a === "order") {
@@ -516,7 +595,8 @@ function shelf() {
     } else return;
     draw();
   };
-  draw();
+  readLocation();
+  if (new URLSearchParams(location.search).has("search")) search.focus();
   return draw;
 }
 
@@ -1928,6 +2008,7 @@ function protectedPage(p) {
     status.textContent = "확인 중…";
     try {
       const data = { ...await readProtected(p, password, true), category: p.category };
+      if (root.closest("article").hidden) return;
       const template = document.createElement("template");
       template.innerHTML = renderBody(data);
       for (const figure of template.content.querySelectorAll("figure[data-clip]")) {
@@ -1962,18 +2043,18 @@ function protectedPage(p) {
       $("#postTags").textContent = split(data.tags)
         .map((x) => "# " + x)
         .join("　");
-      window.addEventListener(
-        "pagehide",
-        () => {
-          root.replaceChildren(form);
-          status.textContent = "";
-          $("#info").replaceChildren();
-          article.classList.remove("reviewPost");
-          $("h1", article).hidden = false;
-          $("#postTags").replaceChildren();
-        },
-        { once: true },
-      );
+      function relock() {
+        window.removeEventListener("pagehide", relock);
+        article.removeEventListener("leave-post", relock);
+        root.replaceChildren(form);
+        status.textContent = "";
+        $("#info").replaceChildren();
+        article.classList.remove("reviewPost");
+        $("h1", article).hidden = false;
+        $("#postTags").replaceChildren();
+      }
+      window.addEventListener("pagehide", relock);
+      article.addEventListener("leave-post", relock);
     } catch (err) {
       status.textContent = err.message;
       input.select();
@@ -2403,7 +2484,7 @@ $("#openMenu").onclick = () =>
     "메뉴",
     '<nav class="menuLinks"><a href="/">홈</a><a href="/tags/">태그</a><a href="/guestbook/">방명록</a><a href="mailto:' +
       esc(document.body.dataset.email) +
-      '">메일</a><a href="/admin/">관리</a><a href="/admin/#new">글쓰기</a><a href="/about/">소개</a><a href="/feed.xml">RSS</a></nav>',
+      '">메일</a><a href="/admin/">관리</a><a href="/admin/#new">글쓰기</a><a href="/about/">소개</a></nav>',
   );
 async function init() {
   let redraw;
@@ -2420,18 +2501,12 @@ async function init() {
   tags = uniq([...split(s.tags), ...posts.flatMap((x) => split(x.meta.tags))]);
   current = posts.find((p) => p.path === document.body.dataset.path);
   theme(s);
-  if ($("#guestbook")) {
-    shelf();
-    bookForm();
-  }
-  if ($("#cards")) {
-    ratings = quickRatings(c, call, esc, login);
+  if ($("#recordList")) {
     redraw = shelf();
-    ratings.restore();
-    player().catch(() => {});
+    ratings?.restore();
   }
+  if ($("#guestbook")) bookForm();
   if (current && $("#info")) {
-    shelf();
     if (current.meta.lockRev) protectedPage(current);
     else if (isReview({ ...current.meta, category: current.category })) {
       const crumb = $("#crumb");
@@ -2550,7 +2625,7 @@ async function init() {
   $("#quick").innerHTML =
     btn("new", "글쓰기") +
     btn("dash", "관리") +
-    (current ? btn("copy:" + posts.indexOf(current), "복제") : "") +
+    (current && $("#recordList")?.hidden ? btn("copy:" + posts.indexOf(current), "복제") : "") +
     btn("draft", "초안") +
     btn("watchlist", "볼 예정") +
     btn("logout", "로그아웃");

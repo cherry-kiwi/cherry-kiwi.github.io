@@ -9,6 +9,10 @@ const shapes = {
   image:
     "M3 3H21V21H3ZM3 17 9 11 14 16 17 13 21 17M16 8a1 1 0 1 1-2 0a1 1 0 1 1 2 0",
   back: "M20 12H4L11 5M4 12 11 19",
+  first: "M11 6 5 12l6 6M19 6l-6 6 6 6",
+  previous: "M15 6 9 12l6 6",
+  next: "M9 6l6 6-6 6",
+  last: "M5 6l6 6-6 6M13 6l6 6-6 6",
   menu: "M3 5H21M3 12H21M3 19H21",
   split: "M2 5H22V19H2ZM12 5V19",
   folder: "M2 5H9L12 8H22V20H2Z",

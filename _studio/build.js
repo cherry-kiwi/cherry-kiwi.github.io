@@ -5,6 +5,7 @@ import sanitize from "sanitize-html";
 import { parse } from "./shared.js";
 import { isReview, foldsReview, gameScore, reviewBody, reviewHeader } from "./review.js";
 import { reviewSections } from "./review-folds.js";
+import { postNavigation } from "./post-navigation.js";
 import { parseDocument, DomUtils } from "htmlparser2";
 import { marked } from "marked";
 const read = (p) => fs.readFileSync(p, "utf8"),
@@ -82,6 +83,11 @@ const clean = (html) =>
 for (const p of catalog.posts) {
   const { meta, body } = parse(read(p.path));
   const category = catalog.settings.categoryMap?.[p.path] || [meta.categories].flat()[0] || "기타";
+  Object.assign(p, { meta, body, category });
+}
+const navigation = postNavigation(catalog.posts);
+for (const p of catalog.posts) {
+  const { meta, body, category } = p;
   const record = { ...meta, category };
   if (category === "게임 › 후기") record.rating = gameScore(meta, body);
   const file =
@@ -107,18 +113,13 @@ for (const p of catalog.posts) {
       return '<main class="text">' + clean(content) + "</main>";
     },
   );
-  write(file, page);
+  write(file, page.replace("<!--POST-NAV-->", () => navigation(p)));
   const first = page
     .split('class="text">')[1]
     ?.match(/<img[^>]+src="([^"]+)"/)?.[1];
   const cover = meta.cover || first || "";
   const small = cover.replace(/\.[^.]+$/, "-thumb.webp");
-  Object.assign(p, {
-    meta,
-    body,
-    thumb: catalog.images.includes(small) ? small : cover,
-    category,
-  });
+  p.thumb = catalog.images.includes(small) ? small : cover;
 }
 write("_site/catalog.json", JSON.stringify(catalog));
 const escape = (s) =>

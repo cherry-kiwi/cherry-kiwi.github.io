@@ -8,4 +8,4 @@
   <div class="inkFrame inkCinema">{% if s.bannerRight and s.bannerRight != '' %}<img src="{{s.bannerRight|escape}}" alt="">{% else %}<div></div>{% endif %}</div>
 </div>{% endif %}
 </a>{% endif %}
-<div class="shelves">{% include folders.html %}<div class="wide"><div id="notice"></div><div class="row heading"><h2 id="heading">최근 기록</h2><div id="filters"></div></div><div id="cards"></div><div id="pages"></div></div></div>
+<div class="shelves">{% include folders.html %}{% include record-list.html %}</div>
