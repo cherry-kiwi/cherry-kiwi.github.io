@@ -52,6 +52,8 @@ let c,
   tags,
   current,
   ownerVerified = false,
+  expiryTimer,
+  verifiedUntil = 0,
   ratings,
   db,
   dirty = false,
@@ -61,14 +63,59 @@ let c,
   autosave;
 const localInterval = 12_000,
   syncInterval = 120_000;
+// Only the expiry goes into shared storage. A timestamp is never proof of login.
+const ownerKey = "taste.ownerUntil";
+const sharedUntil = () => Number(localStorage.getItem(ownerKey)) || 0;
+function displayOwner(visible) {
+  ownerVerified = visible;
+  for (const el of all(".entryBar .postActions, .lockedForm .ownerOpen"))
+    el.hidden = !visible;
+  if (!visible) $("#quick").replaceChildren();
+  ratings?.authorize(visible);
+}
+function clearOwner(notify = false) {
+  clearTimeout(expiryTimer);
+  delete session.ticket;
+  displayOwner(false);
+  if (notify && verifiedUntil === sharedUntil()) localStorage.removeItem(ownerKey);
+  verifiedUntil = 0;
+}
+async function endOtherSession() {
+  clearOwner();
+  if (!admin && !current?.meta.lockRev) return;
+  if (live && dirty) await save(false, true);
+  await saveTail;
+  if (!dirty && !busy && !ratings?.unsaved) location.reload();
+}
+function rememberExpiry(expires) {
+  if (!Number.isFinite(expires)) return;
+  verifiedUntil = expires;
+  localStorage.setItem(ownerKey, String(expires));
+  expiryTimer = setTimeout(() => {
+    if (sharedUntil() === expires) localStorage.removeItem(ownerKey);
+    endOtherSession().catch(warn);
+  }, Math.max(0, expires - Date.now()));
+}
+function syncTabs() {
+  const until = sharedUntil();
+  if (ownerVerified && verifiedUntil && (!until || verifiedUntil <= Date.now())) {
+    endOtherSession().catch(warn);
+  } else if (until > Date.now() && until !== verifiedUntil && !dirty && !busy &&
+             !live && !ratings?.unsaved && !new URLSearchParams(location.search).has("code")) {
+    // A different tab completed sign-in. Validate its cookie on a fresh page.
+    delete session.ticket;
+    location.reload();
+  }
+}
 async function call(path, data = {}) {
   if (!api)
     throw Error("GitHub 인증 서버 연결 전입니다. AUTH_SETUP.md를 확인하세요.");
   const init = {
     method: "POST",
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      Authorization: "Bearer " + (session.ticket || ""),
+      ...(session.ticket ? { Authorization: "Bearer " + session.ticket } : {}),
     },
     body: JSON.stringify(data),
   };
@@ -77,6 +124,7 @@ async function call(path, data = {}) {
       ? await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhr.open("POST", api + path);
+          xhr.withCredentials = true;
           for (const [k, v] of Object.entries(init.headers))
             xhr.setRequestHeader(k, v);
           xhr.upload.onprogress = (e) => {
@@ -101,9 +149,7 @@ async function call(path, data = {}) {
       : await fetch(api + path, init);
   const val = await res.json();
   if (res.status === 401 || res.status === 403) {
-    ownerVerified = false;
-    delete session.ticket;
-    $("#quick").innerHTML = "";
+    clearOwner(ownerVerified && res.status === 401);
   }
   if (!res.ok)
     throw Object.assign(Error(val.error || "요청 실패"), {
@@ -1262,7 +1308,7 @@ function editor(d) {
     if (live !== d || busy || saving) return;
     const sync = cloud && Date.now() >= nextSync;
     if (sync) nextSync = Date.now() + syncInterval;
-    if (dirty || (sync && d.unsynced && session.ticket))
+    if (dirty || (sync && d.unsynced && ownerVerified))
       save(false, !sync).catch(warn);
   }, localInterval);
 }
@@ -1347,7 +1393,7 @@ function save(required = false, localOnly = false) {
       if (!cloud) return status("기기 저장 " + new Date().toLocaleTimeString());
       if (localOnly)
         return status(
-          session.ticket
+          ownerVerified
             ? "기기 저장 " +
                 new Date().toLocaleTimeString() +
                 " · 2분마다 동기화"
@@ -1355,7 +1401,7 @@ function save(required = false, localOnly = false) {
         );
       status("기기 저장 완료 · 동기화 중…");
       try {
-        if (!session.ticket) throw Error("다시 로그인하세요.");
+        if (!ownerVerified) throw Error("다시 로그인하세요.");
         target.cloudRev = snap.cloudRev = await uploadDraft(
           call,
           snap,
@@ -1909,9 +1955,11 @@ function protectedPage(p) {
       buttons.forEach((b) => (b.disabled = false));
     }
   }
-  if (session.ticket) {
+  if (api) {
     const b = document.createElement("button");
     b.type = "button";
+    b.className = "ownerOpen";
+    b.hidden = !ownerVerified;
     b.textContent = "관리자로 열기";
     b.onclick = () => reveal();
     form.append(b);
@@ -2048,25 +2096,17 @@ async function action(e) {
   if (a === "close") return b.closest("dialog").close();
   if (a === "login") return login();
   if (busy) return;
-  // These buttons are rendered with the article, even before the catalog and
-  // session arrive. Keep the path (never the list index) across authentication.
-  if (!admin && v === "post" && (a === "edit" || a === "delete")) {
-    const path = document.body.dataset.path;
-    if (!path) throw Error("글 주소를 확인해 주세요.");
-    if (a === "edit" || !ownerVerified || !session.ticket || !p)
-      return go("/admin/#" + a + ":" + encodeURIComponent(path));
-  }
   if (a === "logout") {
     if (ratings && !ratings.leave()) return;
     if (live && (dirty || live.unsynced)) await save();
     await saveTail;
     await call("/logout");
-    delete session.ticket;
+    clearOwner(true);
     dirty = false;
     go("/");
     return;
   }
-  if (!session.ticket) {
+  if (!ownerVerified) {
     if (live && a === "save") return save();
     if (admin)
       throw Error("세션이 끝났습니다. 초안을 저장하고 다시 로그인하세요.");
@@ -2391,7 +2431,7 @@ async function init() {
       (p) => `<p><a href="${esc(p.url)}">↗ ${esc(p.meta.title)}</a></p>`,
     );
   }
-  let error = "";
+  let error = "", verified;
   try {
     const q = new URLSearchParams(location.search);
     if (admin && !q.has("code")) {
@@ -2419,6 +2459,8 @@ async function init() {
           return exchange();
         });
         session.ticket = result.id;
+        verified = result;
+        rememberExpiry(result.expires);
         localStorage.removeItem("githubRetryAt");
         const back = ratingReturn(q.get("state"));
         if (back) {
@@ -2431,13 +2473,23 @@ async function init() {
       }
     } else {
       if (q.has("error")) throw Error("로그인이 취소되었습니다.");
-      if (session.ticket) await call("/session");
+      const previous = sharedUntil();
+      if (session.ticket || previous > Date.now()) {
+        verified = await call("/session");
+        if (previous && previous !== sharedUntil()) {
+          // Ignore an in-flight result if another tab logged out or switched sessions.
+          delete session.ticket;
+          location.reload();
+          return;
+        }
+        rememberExpiry(verified.expires);
+      }
     }
   } catch (e) {
     error = e.message;
     if (e.status === 429) {
       localStorage.githubRetryAt = Date.now() + (e.retryAfter || 60) * 1000;
-      if (session.ticket && admin) {
+      if ((session.ticket || sharedUntil() > Date.now()) && admin) {
         admin.innerHTML =
           '<section class="signin"><h2>GitHub 연결</h2><p></p><button disabled data-act="login">다시 확인</button></section>';
         const button = $('[data-act="login"]');
@@ -2449,7 +2501,7 @@ async function init() {
       }
     }
   }
-  if (!session.ticket || error) {
+  if (!verified || error) {
     if (admin)
       admin.innerHTML = `<section class="signin"><img src="/assets/cherry.svg" width="68"><h2>${esc(s.name)} 관리</h2><p>${esc(error || (api === "/lab" ? "체험판 실행 창에 표시된 전용 주소로 접속하세요." : api ? "등록된 운영자만 로그인할 수 있습니다." : "GitHub 인증 서버 연결 전입니다. AUTH_SETUP.md를 확인하세요."))}</p>${api && api !== "/lab" ? btn("login", "GitHub 로그인", "active") : ""}</section>`;
     if (admin && !error && /^#(?:edit|delete):/.test(session.afterLogin)) {
@@ -2464,13 +2516,10 @@ async function init() {
     if (admin && loginCooldown()) waitForGithub(false);
     return;
   }
-  ownerVerified = true;
+  if (admin) ratings ??= quickRatings(c, call, esc, login);
+  displayOwner(true);
   $("#login").textContent = "관리";
-  if (redraw || admin) {
-    ratings ??= quickRatings(c, call, esc, login);
-    ratings.authorize();
-    redraw?.();
-  }
+  redraw?.();
   $("#quick").innerHTML =
     btn("new", "글쓰기") +
     btn("dash", "관리") +
@@ -2507,6 +2556,12 @@ async function init() {
     await view("dash");
   }
 }
+window.addEventListener("storage", e => {
+  if (e.key === ownerKey || e.key === null) syncTabs();
+});
+window.addEventListener("pageshow", e => {
+  if (e.persisted) syncTabs();
+});
 window.addEventListener("beforeunload", (e) => {
   if (dirty || busy || saving || ratings?.unsaved) {
     e.preventDefault();

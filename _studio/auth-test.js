@@ -95,7 +95,8 @@ const login = async () => {
   const val = await (
     await api("exchange", { code: "test", verifier: "test" })
   ).json();
-  assert.deepEqual(Object.keys(val), ["id"]);
+  assert.deepEqual(Object.keys(val), ["id", "expires"]);
+  assert(val.expires > Date.now() && val.expires <= Date.now() + 6 * 3600000);
   id = val.id;
 };
 const limited = await api("exchange", { code: "limited", verifier: "test" });
@@ -117,6 +118,36 @@ assert.equal((await api("guestbook/moderate")).status, 401);
 assert.equal((await api("guestbook/write", note)).status, 200);
 assert.equal((await api("guestbook/write", note)).status, 429);
 assert.equal((await call("/guestbook/list")).items.length, 0);
+await login();
+const cookieSession = (path, origin = site) => worker.fetch(
+  new Request("https://example.org/" + path, {
+    method: "POST",
+    headers: {
+      Origin: origin,
+      Cookie: "other=unused; __Host-taste-owner=" + id,
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  }), env,
+);
+const migrated = await api("session");
+assert.match(migrated.headers.get("set-cookie"), /^__Host-taste-owner=[a-f0-9-]{36}; Path=\/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age=\d+$/);
+const shared = await cookieSession("session");
+assert.equal(shared.status, 200);
+assert.equal(shared.headers.get("Access-Control-Allow-Origin"), site);
+assert.equal(shared.headers.get("Access-Control-Allow-Credentials"), "true");
+assert.equal(shared.headers.get("Set-Cookie"), null);
+assert.equal((await migrated.json()).expires, (await shared.json()).expires);
+assert.equal((await cookieSession("logout", "https://wrong.invalid")).status, 403);
+assert.equal((await cookieSession("session")).status, 200);
+role = 2;
+assert.equal((await cookieSession("session")).status, 403);
+role = 86244674;
+const signedOut = await cookieSession("logout");
+assert.match(signedOut.headers.get("Set-Cookie"), /Max-Age=0$/);
+assert.equal((await cookieSession("session")).status, 401);
+assert.equal((await api("session")).status, 401);
+console.log("PASS shared cookie, owner, origin, expiry and revocation");
 await login();
 const entry = (await call("/guestbook/admin")).items[0];
 await call("/guestbook/moderate", { id: entry.id, action: "approve" });
@@ -156,6 +187,10 @@ role = 86244674;
   assert.equal((await api("locked/owner", { rev })).status, 401);
   assert.equal(
     (await api("locked/part", { seq: 0, token: "wrong" })).status,
+    400,
+  );
+  assert.equal(
+    (await api("locked/part", { seq: 0, token: crypto.randomUUID() })).status,
     404,
   );
   assert.equal(

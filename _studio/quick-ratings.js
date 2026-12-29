@@ -44,7 +44,7 @@ export function quickRatings(catalog, call, esc, login) {
     notice = "",
     timer;
 
-  const canSave = () => owner && !!sessionStorage.ticket;
+  const canSave = () => owner;
   function control(i) {
     const p = catalog.posts[i];
     if (p.meta.lockRev || !canRate(p.category)) return "";
@@ -186,7 +186,7 @@ export function quickRatings(catalog, call, esc, login) {
       if (status?.state === "success") return "블로그에 별점을 반영했어요.";
       if (["failure", "cancelled"].includes(status?.state))
         return "별점은 저장됐지만 배포가 중단됐어요. 관리에서 확인해 주세요.";
-      if (!sessionStorage.ticket) break;
+      if (!owner) break;
     }
     return "배포 상태를 관리에서 확인해 주세요.";
   }
@@ -246,7 +246,7 @@ export function quickRatings(catalog, call, esc, login) {
         update();
       });
     } catch (err) {
-      notice = !sessionStorage.ticket
+      notice = !owner
         ? "로그인이 만료됐어요. 다시 로그인해 주세요."
         : err.message;
     } finally {
@@ -256,8 +256,8 @@ export function quickRatings(catalog, call, esc, login) {
   };
   return {
     control,
-    authorize() {
-      owner = true;
+    authorize(verified = true) {
+      owner = verified;
       update();
     },
     restore() {

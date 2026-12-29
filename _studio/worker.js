@@ -318,7 +318,14 @@ function checkThrottle(r, exchangePending = false) {
     { status: 429, retryAfter: wait, exchangePending },
   );
 }
-async function handle(request, e) {
+const sessionCookie = "__Host-taste-owner";
+function setSessionCookie(headers, id, expires) {
+  const seconds = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
+  headers["Set-Cookie"] = sessionCookie + "=" + id +
+    "; Path=/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age=" + seconds;
+}
+
+async function handle(request, e, headers) {
   const url = new URL(request.url),
     route = url.pathname;
   const origin = request.headers.get("Origin");
@@ -366,10 +373,10 @@ async function handle(request, e) {
     if (!result.meta.changes) fail("잠시 후 다시 남겨 주세요.", 429);
     return { ok: true };
   }
-  let id = request.headers
-      .get("Authorization")
-      ?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1],
-    token;
+  const cookie = request.headers.get("Cookie")?.split(/;\s*/)
+    .find(part => part.startsWith(sessionCookie + "="))?.slice(sessionCookie.length + 1);
+  const bearer = request.headers.get("Authorization")?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1];
+  let id = bearer || (uuid.test(cookie) ? cookie : undefined), token, expires;
   if (route === "/exchange") {
     check(d.code && d.verifier);
     const r = await fetch("https://github.com/login/oauth/access_token", {
@@ -405,18 +412,17 @@ async function handle(request, e) {
       );
     }
     token = result.access_token;
+  } else if (route === "/logout") {
+    if (id) await db("DELETE FROM sessions WHERE id=? OR id=?", id, uuid.test(cookie) ? cookie : id).run();
+    setSessionCookie(headers, "", 0);
+    return {};
   } else if (id) {
-    if (route === "/logout") {
-      await db("DELETE FROM sessions WHERE id=?", id).run();
-      return {};
-    }
-    token = (
-      await db(
-        "SELECT token FROM sessions WHERE id=? AND expires>?",
-        id,
-        Date.now(),
-      ).first()
-    )?.token;
+    const row = await db(
+      "SELECT token,expires FROM sessions WHERE id=? AND expires>?",
+      id, Date.now(),
+    ).first();
+    token = row?.token;
+    expires = row?.expires;
   }
   if (!token)
     fail(
@@ -450,18 +456,24 @@ async function handle(request, e) {
     if (!(await gh(repo)).permissions?.push)
       fail("저장소 쓰기 권한이 없습니다", 403);
     id = crypto.randomUUID();
+    expires = Date.now() + 6 * 3600000;
     await db("DELETE FROM sessions WHERE expires<=?", Date.now()).run();
     await db(
       "INSERT INTO sessions VALUES(?,?,?)",
       id,
       token,
-      Date.now() + 6 * 3600000,
+      expires,
     ).run();
-    return { id };
+    setSessionCookie(headers, id, expires);
+    return { id, expires };
   }
   if (route.startsWith("/drafts/")) return draftAPI(db, e.OWNER_ID, route, d);
   if (route.startsWith("/watchlist/")) return watchlistAPI(db, e.OWNER_ID, route, d);
-  if (route === "/session") return { ok: true };
+  if (route === "/session") {
+    // Migrate a pre-existing tab after owner verification without extending its lifetime.
+    if (bearer && cookie !== id && expires) setSessionCookie(headers, id, expires);
+    return { ok: true, expires };
+  }
   if (route === "/locked/owner") return openLocked(db, d, request, true);
   if (route === "/guestbook/admin") return notes(db, d, true);
   if (route === "/guestbook/moderate") {
@@ -539,6 +551,7 @@ export default {
   async fetch(req, env) {
     const headers = {
       "Access-Control-Allow-Origin": env.SITE,
+      "Access-Control-Allow-Credentials": "true",
       "Access-Control-Allow-Headers": "Content-Type, Authorization, Range",
       "Access-Control-Allow-Methods": "POST, GET, HEAD, OPTIONS",
       "Cache-Control": "no-store",
@@ -546,7 +559,7 @@ export default {
     try {
       if (new URL(req.url).pathname.startsWith("/locked/video/") && req.method !== "OPTIONS")
         return await serveClip(req, env, headers);
-      return Response.json(await handle(req, env), { headers });
+      return Response.json(await handle(req, env, headers), { headers });
     } catch (err) {
       return Response.json(
         {

@@ -275,8 +275,8 @@ body[data-layout="tags"] .heading, .recentItem, .entry { border-bottom: 1px soli
   font-size: 14px; min-height: 44px; padding: 6px; word-break: keep-all;
 }
 #admin .pickTree details button:hover { border-color: #bf788d; color: #8c344f; }
-article .entryBar:has(.postActions) { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.entryBar .postActions { margin-left: auto; display: inline-flex; gap: 6px; }
+article .entryBar:has(.postActions:not([hidden])) { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.entryBar .postActions:not([hidden]) { margin-left: auto; display: inline-flex; gap: 6px; }
 .entryBar .postActions button {
   box-shadow: none; font-size: 14px; padding: 5px 12px; background: white;
   border: 1px solid #d5c3c8; border-radius: 6px; color: inherit; min-height: 36px;
@@ -306,7 +306,7 @@ article .entryBar:has(.postActions) { display: flex; gap: 8px; flex-wrap: wrap; 
 @media(max-width: 600px) {
   .pickTree details > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
   article .entryBar .postActions { order: 3; margin-left: 0; }
-  article .entryBar:has(.postActions) time { margin-left: auto; font-size: 13px; }
+  article .entryBar:has(.postActions:not([hidden])) time { margin-left: auto; font-size: 13px; }
 }
 @media(max-width: 460px) {
   article .entryBar .postActions { flex-basis: 100%; justify-content: flex-end; }
