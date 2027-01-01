@@ -268,6 +268,25 @@ function info(d) {
 }
 function shelf() {
   const panel = $("#recordList"), sidebar = $(".folders");
+  const shelves = $(".shelves");
+  let banner = $(".homeBanner");
+  // A category link can turn a post, tag page or guestbook into the home shelf in place.
+  function showBanner(home) {
+    if (!home) {
+      banner?.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement("a");
+      banner.className = "homeBanner";
+      banner.href = "/";
+      banner.setAttribute("aria-label", s.name + " 홈으로");
+      banner.innerHTML = s.banner
+        ? '<div class="hero"><img src="' + esc(s.banner) + '" alt=""></div>'
+        : coverPreview(s, {});
+    }
+    if (!banner.isConnected) shelves.before(banner);
+  }
   const original = $(".shelves > article, #guestbook");
   const initialPath = location.pathname, initialLayout = document.body.dataset.layout;
   const initialTitle = document.title;
@@ -364,6 +383,7 @@ function shelf() {
     const showOriginal = !!original && atStart;
     const layout = atStart ? initialLayout : "home";
     document.body.dataset.layout = layout;
+    showBanner(layout === "home");
     tagPage = layout === "tags";
     const [folder, previousTag] = priorFolder(
       (showOriginal && current?.category) || params.get("cat") || "", cats,
@@ -430,13 +450,14 @@ function shelf() {
     sidebar.scrollTop = menuY;
     // The new shelf can be shorter than the old one. Keep the first row
     // visible in that case, without jumping back above the banner.
-    const start = $(".shelves").getBoundingClientRect().top + scrollY;
+    const cover = banner?.offsetHeight || 0;
+    const start = shelves.getBoundingClientRect().top + scrollY - cover;
     const end = $("#cards").getBoundingClientRect().bottom + scrollY;
-    const offset = innerWidth <= 780 ? sidebar.offsetHeight + 48 : 12;
+    const offset = cover + (innerWidth <= 780 ? sidebar.offsetHeight + 48 : 12);
     const top = fromDetail || y + offset >= end ? Math.min(y, Math.max(0, start - 12)) : y;
     window.scrollTo({ top, behavior: "instant" });
   }
-  $(".shelves").addEventListener("click", e => {
+  shelves.addEventListener("click", e => {
     const a = e.target.closest("#cats a, #crumb a, .allInCategory");
     if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey ||
         e.shiftKey || e.altKey || a.target || a.hasAttribute("download")) return;
