@@ -1,0 +1,175 @@
+/* Same switch in the masthead and in the editor's compact action bar. */
+#top .themeToggle {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--rule);
+  color: var(--berry);
+  background: transparent;
+  box-shadow: none;
+}
+#top .themeToggle svg { width: 21px; height: 21px; pointer-events: none; }
+#top .themeToggle:hover { border-color: var(--berry); background: var(--petal); }
+#top .themeToggle:focus-visible { outline: 2px solid var(--berry); outline-offset: 3px; }
+:root:not([data-theme]) #top .themeToggle,
+[data-theme="light"] .themeToggle .sun,
+[data-theme="dark"] .themeToggle .moon { display: none; }
+@media (min-width: 781px) {
+  header .themeToggle { margin-right: -21px; }
+}
+@media (max-width: 780px) {
+  #top .themeToggle { width: 36px; height: 36px; }
+  #top .themeToggle svg { width: 19px; height: 19px; }
+}
+@media (max-width: 365px) {
+  .writing #admin .bar { gap: 4px; }
+  .writing #admin .bar button[data-act] { padding-inline: 5px; }
+}
+
+/* Keep the original paper palette untouched until dark mode is selected. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --milk: #1b191f;
+  --surface: #252229;
+  --field: #1c1a21;
+  --lift: #322e37;
+  --ink: #f5eef1;
+  --muted-ink: #bdb2be;
+  --rule: #463e4a;
+  --edge: #675767;
+  --berry: #ffacc5;
+  --petal: #472e3b;
+  --pink: #f1a9bf;
+  --check:
+    linear-gradient(90deg, #dc92b00d 50%, transparent 50%) 0 0/22px 22px,
+    linear-gradient(#dc92b00d 50%, transparent 50%) 0 0/22px 22px;
+  --line: 1px solid var(--edge);
+  --shadow: 2px 2px #0c0b10;
+  background: var(--milk);
+  accent-color: var(--pink);
+  scrollbar-color: var(--edge) var(--milk);
+
+  body { background-color: #161419; }
+  #top { background: var(--milk); border-color: var(--rule); }
+  ::selection { color: #271820; background: var(--pink); }
+  :focus-visible, #search:focus { outline-color: var(--berry); }
+  small, figcaption, #rich:empty::before, #rich figcaption { color: var(--muted-ink); }
+  ::placeholder { color: #afa3b1; opacity: 1; }
+  :is(th, td, details, .entryBar, .recentItem, .folderRow, .extraTools, .phoneActions,
+    .postNav, .prose .clipDay, .prose .text .steamSource) { border-color: var(--rule); }
+  :is(article, .folders, .card, .paper, .preferences, .recent, .folderBox, .signin,
+    .more > div, .lockedForm, .bookNote, #noteForm, .bannerInputs fieldset,
+    .dock, .writeDock, .children, .ratingTray, dialog) {
+    background-color: var(--surface);
+    color: var(--ink);
+  }
+  dialog { border: 1px solid var(--edge); box-shadow: 0 8px 40px #09070d99; }
+  dialog::backdrop { background: #09070db3; }
+  .bannerInputs fieldset, .bookNote, #noteForm { box-shadow: var(--shadow); }
+  :is(input, select, textarea, button) { background-color: var(--field); border-color: var(--edge); color: var(--ink); }
+  :is(button:enabled:hover, button.active, .tabs .more summary:hover) {
+    color: var(--berry); border-color: var(--berry); background-color: var(--petal);
+  }
+  #top > header .compose, .phoneNew, .dock .compose, .writing .bar button[data-act="publish"],
+  .resume button, .resume button.active, #watchlist button[type=submit], dialog button.active {
+    color: #291722; background: var(--pink); border-color: var(--pink);
+  }
+  .resume button .glyph { color: inherit; }
+  header nav a[aria-current], .dock [aria-current] small {
+    background: linear-gradient(transparent 62%, #883e5b 62% 92%, transparent 92%);
+  }
+  header nav a[aria-current]::before, .dock [aria-current]::before { color: var(--berry); }
+  .dock a, .dock small, #openMenu, .writeDock button { color: var(--ink); background-color: transparent; }
+
+  /* Tint the original illustrated paper, never the photos inside articles. */
+  .diaryCover {
+    --ink: #19141b;
+    border-color: #120f15;
+    box-shadow: 2px 2px #100c12;
+  }
+  .diaryCover .inkFrame:has(> div, > img[src*="/banner-simple-"]),
+  .portrait, .draftPic.inkFrame, .card .inkFrame { filter: brightness(.77) sepia(.18) hue-rotate(302deg); }
+  .profile, .lockBadge, .folderRow.root { background: var(--check), #30262f; }
+  #cats :is(a:hover, a.active, .group > button:hover) { background: var(--petal); color: var(--berry); }
+  #cats .children { border-color: var(--rule); }
+  #cats .children a:not(.active) { color: var(--muted-ink); }
+  #cats .children a::before { background-color: var(--edge); }
+  #search {
+    background-color: var(--field);
+    border-color: var(--edge);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d6c7d0' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3Cpath d='m16 16 6 6'/%3E%3C/svg%3E");
+  }
+  #heading em, .profileLinks a:hover, .cloudTags a span, #filters button:hover { color: var(--berry); }
+  body[data-layout="tags"] .wide { background: var(--surface); }
+  .cloudTags, .card .copy > .rateSlot:has(.addRating) { background: transparent; }
+  #filters button, #filters .viewModes button { color: var(--muted-ink); }
+  #filters .viewModes { background: var(--surface); }
+  #filters .viewModes button[aria-pressed=true] { background: var(--petal); color: var(--berry); }
+  .pic { background: var(--field); }
+  .pic:has(img)::after, .recentThumb:after { background: #75244647; }
+  .card .copy em, #pages button.active, .cloudTags a:hover,
+  #pages button:enabled:is(:hover,:focus-visible) {
+    background: var(--petal); color: var(--berry); border-color: #9d6077;
+  }
+  .cloudTags a, #pages button:not(.active), .ratingTray button { background-color: var(--lift); }
+  .ratingTray .active, .rateSlot.changed .reviewScore strong { background: var(--petal); color: var(--berry); }
+  .reviewScore svg path { stroke: #e1b3c5; }
+  .reviewScore svg path[fill="#fff"] { fill: var(--surface); }
+  .reviewScore svg path[fill="#ed96ae"] { fill: var(--pink); stroke: var(--pink); }
+
+  /* Reading, review details, post navigation and protected entries. */
+  #crumb, #postTags, .reviewPost #crumb a:last-child, .reviewPost .prose summary:hover,
+  .prose .text .steamFacts strong, .prose .text .steamSource a, .prose .clipDay summary small,
+  .prose .text a, #related a, .entryBar .postActions button:last-child { color: var(--berry); }
+  .reviewOriginal, .reviewScore small, .reviewScore strong.unrated, .reviewOverview dt,
+  .reviewPost .prose small a, .prose .text .steamFacts, .prose .text .steamBadge,
+  .prose .clipDay figcaption span { color: var(--muted-ink); }
+  .reviewPost #crumb a, .reviewPost #crumb svg, .reviewPost .entryBar #crumb { color: var(--ink); }
+  .reviewHeader, .reviewPost .prose details, .reviewPost .prose p:has(> small:only-child) { border-color: var(--edge); }
+  .entryBar .postActions button { background: var(--lift); border-color: var(--edge); }
+  .entryBar .postActions button:hover { background: var(--petal); }
+  pre, .box, th { background: var(--field); }
+  blockquote { border-left-color: var(--pink); }
+  mark { background: #f1cf93; color: #231a1a; }
+  .prose [style*="background-color"] { color: #211b1d; }
+
+  /* Dashboard, compose view, guestbook and watchlist. */
+  #quick button, .tabs button, .tabs .more summary, #watchlist :is(input:not([type=checkbox]), select, button:not([type=submit])),
+  #admin .pickTree details, #admin .pickTree > button, #admin .pickTree details button,
+  .writing .bar button[data-act="save"], .phoneActions button, .preferences button:not(:where(#stars button)) {
+    background: var(--lift); color: var(--ink); border-color: var(--rule);
+  }
+  #quick button:hover, .tabs button:hover, .phoneActions button:hover, .preferences button:hover,
+  #admin .pickTree :is(summary:hover, [open] summary, button:hover), #admin .pickTree details button:hover,
+  #watchlist button:enabled:hover, .writing .bar button[data-act="save"]:hover, #toolbar button:hover {
+    background: var(--petal); color: var(--berry);
+  }
+  #watchlist .watchTools button, #watchlist li button[type=button] { background: transparent; color: var(--muted-ink); }
+  #watchlist .watchTools button[aria-pressed=true], #watchlist li button[data-list=write], #watchlist li button.watchRemove,
+  .folderBox [data-op="child"], .folderBox button:hover, .writing .bar button:hover,
+  .editStrip button:hover, .assetTools button:hover { color: var(--berry); }
+  .resume { background: radial-gradient(#e0a1b530 .75px, transparent 1px) 0 0/5px 5px, #362832; }
+  .resume::before, .preferences::before { background: var(--check), #8b5469db; }
+  .paper .title, #rich figure, #rich figcaption { background: transparent; }
+  .editStrip button, .editStrip select, .assetTools button, .recent button, .adminBack,
+  .treeTools [data-op="new"] { background-color: transparent; }
+  .editStrip, #toolbar { background: #352831; border-color: var(--edge); }
+  #rich, #md { background-image: linear-gradient(transparent calc(100% - 1px), #3a353e 0); }
+  #md { background-size: 100% 33px; }
+  #rich figure[data-cover-label]::before { background: var(--lift); }
+  #rich figure[data-is-cover]::before { background: var(--pink); color: #291722; }
+  #stars button {
+    -webkit-text-stroke: 1px var(--pink);
+    background-image: linear-gradient(to right, var(--pink) var(--fill), transparent var(--fill));
+    color: transparent;
+  }
+  @media (max-width: 780px) {
+    #md { background-size: 100% 29px; }
+    body, .writing .paper { background-color: var(--milk); }
+  }
+}

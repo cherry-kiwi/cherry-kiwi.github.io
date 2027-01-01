@@ -1122,6 +1122,9 @@ function arrangeEditor() {
     toolsBox = $("#toolbar");
   get("dash").innerHTML = glyph("back") + "<span>글쓰기</span>";
   get("dash").ariaLabel = "관리로 돌아가기";
+  // The editor replaces the masthead with its own sticky toolbar.
+  const themeButton = $("header .themeToggle");
+  if (themeButton) get("save").before(themeButton.cloneNode(true));
   const [time, help, settings, work, rating] = [...prefs.children].slice(1);
   const [category, type, coverBtn, clearBtn, image] = [...settings.children];
   category.className = "chooseCategory";
