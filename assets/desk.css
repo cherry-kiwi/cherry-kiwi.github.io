@@ -7,6 +7,65 @@
 }
 #top { background: #fffefd; border-inline: 1px solid #d8cfd2; }
 #top > header { border-bottom: 1px solid var(--rule); }
+
+/* 내생각 · the clipboard is used only on an explicit copy or paste. */
+.phoneActions:not(.withThoughts) :is(.thoughtTrigger, .thoughtUndo),
+.phoneActions.withThoughts [data-act="jumpWork"] { display: none; }
+.phoneActions.withThoughts { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+#top .phoneActions .thoughtTrigger {
+  background: var(--petal);
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  color: var(--berry);
+}
+#top .phoneActions .thoughtTrigger:hover { border-color: var(--berry); }
+#top .phoneActions .thoughtUndo { background: none; color: var(--muted-ink); border: 0; }
+@media (min-width: 781px) {
+  .phoneActions.withThoughts { margin-bottom: 14px; }
+  .phoneActions.withThoughts [data-act="jumpCat"] { display: none; }
+}
+dialog.thoughtDialog {
+  width: min(500px, 94vw);
+  max-height: 90dvh;
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--rule);
+  border-radius: 15px;
+  box-shadow: 0 12px 56px #28192623;
+  background-color: var(--surface, #fffefd);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.thoughtDialog::backdrop { background: #17121bc2; }
+.thoughtDialog > .row, .thoughtButtons { display: flex; align-items: center; justify-content: space-between; }
+.thoughtDialog h2 { margin: 0; font-size: 21px; }
+.thoughtDialog h2::before { content: "✦"; color: var(--berry); margin-right: 7px; }
+.thoughtDialog button, .thoughtButtons a {
+  margin: 0; padding: 9px 13px; border-radius: 9px;
+  border: 1px solid var(--rule); font-size: 14px; font-weight: 600;
+}
+.thoughtDialog button[data-act=close] { padding: 6px 8px; background: none; border: none; color: var(--muted-ink); }
+.thoughtSteps { display: flex; gap: 6px; margin: 18px 0 14px; }
+.thoughtSteps button { flex: 1; background: transparent; color: var(--muted-ink); }
+dialog.thoughtDialog .thoughtSteps button[aria-pressed=true],
+dialog.thoughtDialog .thoughtSteps button:hover { background: var(--petal); color: var(--berry); }
+.thoughtDialog label { font-weight: 700; font-size: 14px; margin: 12px 0; }
+.thoughtDialog :is(input, textarea, select) {
+  width: 100%; border: 1px solid var(--rule); border-radius: 9px;
+  padding: 10px; font-size: 16px; font-weight: 400; line-height: 1.6;
+}
+.thoughtDialog label :is(input, textarea, select) { margin-top: 5px; }
+.thoughtDialog textarea { display: block; resize: vertical; }
+.thoughtDialog small, .thoughtDialog [role=status] {
+  display: block; margin: 10px 0 0; line-height: 1.6; font-size: 13px; color: var(--muted-ink);
+}
+.thoughtDialog [role=status] { color: var(--berry); }
+.thoughtDialog [role=status]:empty { display: none; }
+.thoughtButtons { margin-top: 16px; gap: 6px; flex-wrap: wrap; }
+.thoughtButtons a { color: var(--ink); }
+dialog.thoughtDialog .thoughtButtons button.active {
+  background: var(--pink); color: #2f1c25; border: 1px solid #cb839b; border-radius: 9px; box-shadow: none;
+}
+.thoughtDialog :focus-visible { outline: 2px solid var(--berry); outline-offset: 2px; }
 #top > header .compose, .phoneNew {
   border: 1px solid #c6889b;
   background: #f4d3dd;

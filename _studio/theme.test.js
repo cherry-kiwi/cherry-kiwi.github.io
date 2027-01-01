@@ -131,8 +131,68 @@ try {
   await toggle.click();
   await verify(p, "light");
   assert.equal(await p.locator("#rich").innerText(), "모드를 바꿔도 유지되는 본문");
+  // Use an in-memory clipboard so the check cannot touch the user's clipboard or ChatGPT.
+  await p.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: async value => { window.copied = value; } },
+  }));
+  const thoughts = p.locator(".thoughtTrigger"), dialog = p.locator(".thoughtDialog");
+  assert.equal(await thoughts.isVisible(), false);
+  await p.locator('[data-key=category]').selectOption({ label: "내생각" });
+  await thoughts.click();
+  assert.equal(await dialog.locator('[aria-label="내 메모"]').inputValue(), "모드를 바꿔도 유지되는 본문");
+  await dialog.locator("select").selectOption("short");
+  await dialog.getByText("요청 복사", { exact: true }).click();
+  assert.match(await p.evaluate(() => window.copied), /짧게[\s\S]*유지되는 본문/);
+  assert.equal(await dialog.locator("a").getAttribute("href"), "https://chatgpt.com/");
+  if (process.env.THEME_SHOTS) await p.screenshot({ path: "_lab/theme/thoughtLight.png" });
+  await dialog.getByRole("button", { name: /답변 넣기/ }).click();
+  await dialog.locator("textarea:visible").evaluate(el => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "**제목: 산책**\n\n본문: 가끔은 천천히.\n\n<img src=x>");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  assert.equal(await dialog.locator("input").inputValue(), "산책");
+  assert.equal(await p.locator(".paper .title").inputValue(), "");
+  await dialog.getByText("본문 바꾸기").click();
+  assert.equal(await p.locator(".paper .title").inputValue(), "산책");
+  assert.equal(await p.locator("#rich img").count(), 0);
+  assert.match(await p.locator("#rich").innerText(), /천천히[\s\S]*<img src=x>/);
+  await p.locator(".thoughtUndo").click();
+  assert.equal(await p.locator("#rich").innerText(), "모드를 바꿔도 유지되는 본문");
+  await toggle.click();
+  await layout("think", 390);
+  await p.locator("#rich").evaluate(el => {
+    el.innerHTML = "<p>기존 글</p><figure><figcaption>사진 설명</figcaption></figure>";
+    el.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await thoughts.click();
+  if (process.env.THEME_SHOTS) await p.screenshot({ path: "_lab/theme/thoughtDark.png" });
+  await dialog.getByRole("button", { name: /답변 넣기/ }).click();
+  assert.equal(await dialog.getByText("본문 바꾸기").isVisible(), false);
+  await dialog.locator("textarea:visible").fill("가끔은 천천히 걷고 싶다.");
+  if (process.env.THEME_SHOTS) await p.screenshot({ path: "_lab/theme/thoughtResult.png" });
+  await dialog.getByRole("button", { name: "맨 아래에 추가" }).click();
+  assert.equal(await p.locator("#rich figcaption").innerText(), "사진 설명");
+  assert.match(await p.locator("#rich").innerText(), /천천히/);
+  await p.locator('[data-key=category]').selectOption({ label: "게임" });
+  assert.equal(await thoughts.isVisible(), false);
+  await p.locator("#rich").fill("");
+  await p.locator(".paper .title").fill("");
+  await p.locator('[data-key=category]').selectOption({ label: "내생각" });
+  await p.setViewportSize({ width: 320, height: 568 });
+  await thoughts.click();
+  await p.evaluate(() => { navigator.clipboard.writeText = async () => { throw Error("denied"); }; });
+  await dialog.locator('[aria-label="내 메모"]').fill("어제 밤 산책");
+  await dialog.getByRole("button", { name: "요청 복사" }).click();
+  assert.match(await dialog.locator("textarea[readonly]").inputValue(), /어제 밤 산책/);
+  await dialog.getByRole("button", { name: /답변 넣기/ }).click();
+  await dialog.locator("textarea:visible").fill("산책을 다녀왔다.");
+  await dialog.locator("input").fill("걷다");
+  await dialog.getByRole("button", { name: "글에 적용" }).click();
+  assert.equal(await p.locator("#rich").innerText(), "산책을 다녀왔다.");
+  assert.equal(await p.locator(".paper .title").inputValue(), "걷다");
   assert.deepEqual(errors, []);
-  console.log("Theme, system preference, saved choice, tab sync, navigation and editor OK");
+  console.log("Theme, navigation, editor and manual thought handoff OK");
 } finally {
   await browser.close();
 }

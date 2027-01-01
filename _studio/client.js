@@ -5,6 +5,7 @@ import { digest, uploadDraft, downloadDraft } from "./draft-codec.js";
 import { player } from "./player.js";
 import { quickRatings, ratingReturn } from "./quick-ratings.js";
 import { watchlist } from "./watchlist.js";
+import { thoughtAssistant } from "./thoughts.js";
 import { isReview, foldsReview, gameScore, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
 import { reviewSections } from "./review-folds.js";
 import { marked } from "marked";
@@ -1239,6 +1240,26 @@ function arrangeEditor() {
   quick.className = "phoneActions";
   quick.innerHTML =
     btn("jumpCat", live.category + " ⌄") + btn("jumpWork", "작품 정보 ＋");
+  const draft = live;
+  thoughtAssistant({
+    quick, modal,
+    read() {
+      if (live !== draft || !ownerVerified || !quick.isConnected || live.category !== "내생각") return;
+      const rich = $("#rich"), body = live.body || "";
+      const text = live.source ? body : rich.innerText.trim();
+      const preserve = live.source ? !!body.trim() :
+        !!rich.querySelector(":not(p, div, br), [style], [class]");
+      return { title: live.title || "", body, text, source: live.source, preserve,
+        hasBody: preserve || !!text.trim() };
+    },
+    write(title, body) {
+      live.title = $(".paper .title").value = title;
+      live.body = body;
+      range = null;
+      mode();
+      touch();
+    },
+  });
   strip.before(quick);
   const dock = document.createElement("nav");
   dock.className = "writeDock";
@@ -1468,6 +1489,7 @@ function syncCategory(category, previous = live.category) {
   visibility();
 }
 function visibility() {
+  $(".phoneActions").classList.toggle("withThoughts", live.category === "내생각");
   $('[data-key="type"]').parentElement.hidden = mediaTypes.has(live.category) && live.category.includes(sep);
   $(".preferences .fields").previousElementSibling.textContent = "작품 정보　·　" + typeLabel(live.type);
   for (const k of ["director", "year", "episode", "studio"]) {
@@ -1486,6 +1508,8 @@ function visibility() {
 function touch() {
   dirty = true;
   version++;
+  const undo = $(".thoughtUndo");
+  if (undo) undo.hidden = true;
   $("#saved").textContent = "자동 저장 대기 중";
 }
 function stars() {
