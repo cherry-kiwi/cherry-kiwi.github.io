@@ -78,9 +78,9 @@ try {
   await toggle.click();
   await verify(tab, "dark");
   await tab.close();
-  async function pinnedShelf(width, height) {
+  async function pinnedShelf(width, height, bottom = false) {
     await p.setViewportSize({ width, height });
-    await p.evaluate(() => scrollTo(0, 700));
+    await p.evaluate(bottom => scrollTo(0, bottom ? document.documentElement.scrollHeight : 700), bottom);
     await p.waitForFunction(() => scrollY > 200);
     const cover = await p.locator(".homeBanner").boundingBox();
     const folders = await p.locator(".folders").boundingBox();
@@ -88,7 +88,7 @@ try {
     assert(cover.height > 60 && cover.height <= height * .31 + 8);
     assert(Math.abs(folders.y - cover.height) < 1, "Folders must pin directly under the banner");
     if (process.env.THEME_SHOTS)
-      await p.screenshot({ path: "_lab/theme/pinned" + width + ".png" });
+      await p.screenshot({ path: "_lab/theme/" + (bottom ? "bottom" : "pinned") + width + ".png" });
   }
   for (const [width, height] of [[1366, 850], [781, 650], [667, 375], [632, 750], [390, 844], [320, 568]])
     await pinnedShelf(width, height);
@@ -98,9 +98,12 @@ try {
   await p.goto("/tags/");
   await p.locator("#cats .group > a").first().click();
   await pinnedShelf(390, 844);
+  await pinnedShelf(1366, 850, true);
+  await pinnedShelf(667, 375, true);
   await p.goBack();
   await p.waitForSelector("body[data-layout=tags]");
   assert.equal(await p.locator(".homeBanner").count(), 0);
+  assert.equal(await p.locator("#top > footer").count(), 1);
   for (const [key, url] of [
     ["tags", "/tags/"], ["guest", "/guestbook/"], ["about", "/about/"],
     ["post", posts.find(post => post.meta.series === "Game Insight Night").url],

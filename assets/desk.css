@@ -57,6 +57,11 @@ main:has(> .homeBanner) {
   max-height: calc(100dvh - var(--cover-offset) - 12px);
 }
 .homeBanner + .shelves #heading { scroll-margin-top: calc(var(--cover-offset) + 12px); }
+@media (min-width: 781px) {
+  body:has(.ratingTray:not([hidden])) .homeBanner + .shelves .folders {
+    max-height: calc(100dvh - var(--cover-offset) - 102px);
+  }
+}
 @media (max-width: 780px) {
   main:has(> .homeBanner) { --cover-limit: 24svh; }
   .homeBanner { margin-bottom: 9px; }
@@ -79,6 +84,7 @@ main:has(> .homeBanner) {
     padding-block: 2px;
   }
   .homeBanner + .shelves #cats .group > a::before { display: none; }
+  .homeBanner + .shelves #recordList > footer { padding: 6px 0; }
 }
 #top :is(.folders, .card, .recent, .resume, .paper, .preferences, .folderBox, .signin),
 .shelves article, body[data-layout="tags"] .wide {

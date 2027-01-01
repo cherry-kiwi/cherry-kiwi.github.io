@@ -268,12 +268,13 @@ function info(d) {
 }
 function shelf() {
   const panel = $("#recordList"), sidebar = $(".folders");
-  const shelves = $(".shelves");
+  const shelves = $(".shelves"), footer = $("#top > footer");
   let banner = $(".homeBanner");
   // A category link can turn a post, tag page or guestbook into the home shelf in place.
-  function showBanner(home) {
+  function arrangeHome(home) {
     if (!home) {
       banner?.remove();
+      if (footer?.parentElement === panel) $("#top").append(footer);
       return;
     }
     if (!banner) {
@@ -286,6 +287,9 @@ function shelf() {
         : coverPreview(s, {});
     }
     if (!banner.isConnected) shelves.before(banner);
+    // Keep the footer inside the scrolling column so it can't push a tall
+    // sidebar up behind the banner at the very end of the page.
+    if (footer && footer.parentElement !== panel) panel.append(footer);
   }
   const original = $(".shelves > article, #guestbook");
   const initialPath = location.pathname, initialLayout = document.body.dataset.layout;
@@ -383,7 +387,7 @@ function shelf() {
     const showOriginal = !!original && atStart;
     const layout = atStart ? initialLayout : "home";
     document.body.dataset.layout = layout;
-    showBanner(layout === "home");
+    arrangeHome(layout === "home");
     tagPage = layout === "tags";
     const [folder, previousTag] = priorFolder(
       (showOriginal && current?.category) || params.get("cat") || "", cats,
