@@ -976,7 +976,7 @@ async function view(a) {
             )
             .sort((x, y) => y.saved - x.saved),
           (d) =>
-            `<div class="entry">${esc(d.title || d.work || d.type)}　${new Date(d.saved).toLocaleString()} ${btn("resume:" + d.id, d.trash ? "복구 편집" : "이어쓰기")} ${btn("discard:" + d.id, "영구 삭제")}</div>`,
+            `<div class="entry">${esc(d.title || d.work || d.type)}　${new Date(d.saved).toLocaleString()} ${btn("resume:" + d.id, d.trash ? "복구 편집" : d.path ? "수정 이어쓰기" : "이어쓰기")} ${btn("discard:" + d.id, "영구 삭제")}</div>`,
         ) || "비어 있습니다."),
     );
   else if (a === "works" || a === "posts") {
@@ -1131,11 +1131,15 @@ DOMPurify.addHook("uponSanitizeElement", (n, { tagName }) => {
   )
     n.remove();
 });
+// Each editing session owns a draft. Only the published record has a stable ID.
+function recordId(d) {
+  return (d.path && posts.find(p => p.path === d.path)?.meta.id_archive) || d.id;
+}
 function fromPost(p, copy = false) {
   const m = p.meta;
   return {
     ...m,
-    id: copy ? uid() : m.id_archive || uid(),
+    id: uid(),
     title: (copy ? "사본 · " : "") + m.title,
     type: m.type || typeFor(p.category),
     category: p.category,
@@ -1820,7 +1824,7 @@ async function photo(file, d, original) {
   if (!ext || file.size > 16000000)
     throw Error("PNG, JPG, GIF, WebP 각각 16MB 이하만 지원합니다.");
   const base =
-    "assets/images/posts/" + day().slice(0, 4) + "/" + d.id + "/" + uid();
+    "assets/images/posts/" + day().slice(0, 4) + "/" + recordId(d) + "/" + uid();
   const raw = await dataURL(file),
     img = new Image();
   img.src = raw;
@@ -2256,7 +2260,7 @@ ${
         return warn(Error("글 비밀번호를 6자 이상 입력해 주세요."));
       if (password !== $("#lockCheck", m).value)
         return warn(Error("비밀번호가 서로 달라요."));
-      if (password) proof = await lockProof(password, live.id);
+      if (password) proof = await lockProof(password, recordId(live));
     }
     live.publishedAt = t.value;
     live.tags = tidyTags($("#pubtags").value, tags);
@@ -2296,8 +2300,10 @@ async function commit(d, fromWriting = false) {
   $("button", m).hidden = true;
   m.oncancel = (e) => e.preventDefault();
   try {
+    const editing = d.action === "save" && d.path && !d.restore;
     if (live) {
-      await save(true);
+      // Publishing an edit needs a local recovery point, not another cloud upload.
+      await save(true, editing);
       d.cloudRev = live.cloudRev;
     }
     const files = {},
@@ -2310,10 +2316,24 @@ async function commit(d, fromWriting = false) {
     $("#step").textContent = Object.keys(files).length
       ? "이미지와 글을 전송 중입니다…"
       : "저장소에 반영 중입니다…";
-    const { sha, draftRemoved } = await call("/commit", { ...d, files });
+    const payload = { ...d, files };
+    if (editing) {
+      payload.id = recordId(d);
+      // The worker's cloudRev refers to a draft keyed by the *post* ID.
+      // A separate edit draft must be cleaned up by its own ID and revision.
+      delete payload.cloudRev;
+    }
+    const { sha, draftRemoved } = await call("/commit", payload);
     dirty = false;
+    if (live && live.id === d.id) live.unsynced = false;
     clearInterval(autosave);
     if (d.action === "save") await local("delete", d.id).catch(() => {});
+    if (editing && d.cloudRev) {
+      call("/drafts/remove", {id: d.id, rev: d.cloudRev}).catch(() => {
+        if (m.isConnected) m.insertAdjacentHTML("beforeend",
+          "<p>동기화 초안은 그대로 남아 있어요. 발행한 글에는 영향이 없어요.</p>");
+      });
+    }
     localStorage.lastDeploy = sha;
     if (d.action === "save" && d.path) {
       localStorage.setItem(pendingKey, JSON.stringify({
@@ -2446,14 +2466,14 @@ async function action(e) {
           ...cached,
           title: "기기 사본 · " + (cached.title || cached.work || cached.type),
           id: uid(),
-          path: "",
-          url: "",
+          path: cached.path || "",
+          url: cached.url || "",
           cloudRev: null,
           unsynced: true,
         });
       }
       if (a === "cloudOpen") await local("put", d);
-      if (a === "resume" && cloud && d.unsynced) {
+      if (a === "resume" && cloud && d.unsynced && !d.path) {
         const remote = (await call("/drafts/list")).items.find(
           (row) => row.id === v,
         );
@@ -2469,6 +2489,12 @@ async function action(e) {
           d.path = "";
           d.url = "";
         }
+      }
+      // Older clients saved local edits under the published ID. Keep their
+      // original path and recovery copy, even if a different cloud draft exists.
+      if (d.path && !d.trash && d.id === posts.find(p => p.path === d.path)?.meta.id_archive) {
+        d.id = uid();
+        d.cloudRev = null;
       }
       if (d.trash) {
         if (posts.some((x) => x.path === d.path))
