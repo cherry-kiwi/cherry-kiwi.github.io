@@ -7,6 +7,33 @@
 }
 #top { background: #fffefd; border-inline: 1px solid #d8cfd2; }
 #top > header { border-bottom: 1px solid var(--rule); }
+#top #login[hidden] { display: none; }
+#top #homeLogin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 13px;
+  border: 1px solid var(--berry);
+  border-radius: 9px;
+  background: var(--petal);
+  color: var(--berry);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#top #homeLogin:hover { box-shadow: inset 0 0 0 1px currentColor; }
+#top #homeLogin:focus-visible { outline: 2px solid var(--berry); outline-offset: 3px; }
+@media (max-width: 480px) {
+  #top > header nav:has(#homeLogin) { gap: 8px; }
+  #top #homeLogin { padding-inline: 8px; font-size: 13px; }
+}
+@media (max-width: 380px) {
+  #top > header:has(#homeLogin) .brand { font-size: 19px; gap: 4px; }
+  #top > header:has(#homeLogin) .brand img { width: 25px; }
+}
 
 /* 내생각 · the clipboard is used only on an explicit copy or paste. */
 .phoneActions:not(.withThoughts) :is(.thoughtTrigger, .thoughtUndo),

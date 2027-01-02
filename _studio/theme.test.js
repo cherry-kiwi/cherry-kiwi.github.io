@@ -17,7 +17,10 @@ try {
   });
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
+    if (url.origin === "https://github.com" && url.pathname === "/login/oauth/authorize")
+      return route.fulfill({contentType:"text/html",body:"mock sign-in"});
     if (url.origin !== origin) return route.abort();
+    if (url.pathname === "/mock/config") return route.fulfill({json:{client:"test"}});
     if (url.pathname.startsWith("/mock/")) {
       return route.fulfill({ json: { expires: Date.now() + 3600000, drafts: [], items: [] } });
     }
@@ -69,7 +72,21 @@ try {
   await verify(p, "dark");
   await p.emulateMedia({ colorScheme: "light" });
   await p.waitForSelector(".card");
-  for (const width of [320, 390, 780, 781, 1366]) await layout("home", width);
+  const signIn = p.getByRole("button", {name:"관리자 로그인"});
+  await signIn.waitFor();
+  for (const width of [320, 390, 780, 781, 1366]) {
+    await layout("home", width);
+    const box = await signIn.boundingBox();
+    const brand = await p.locator("header .brand").boundingBox();
+    assert(box && box.x >= brand.x + brand.width && box.x + box.width <= width, "login "+width);
+    assert.equal(await p.locator("#login").isVisible(),false);
+  }
+  const loginTab = await context.newPage();
+  await loginTab.goto("/");
+  await loginTab.locator("#homeLogin").click();
+  await loginTab.waitForURL("https://github.com/login/oauth/authorize?**");
+  assert.equal(new URL(loginTab.url()).searchParams.get("redirect_uri"),origin+"/admin/");
+  await loginTab.close();
   const tab = await context.newPage();
   await tab.goto("/tags/");
   await verify(tab, "dark");
@@ -116,6 +133,10 @@ try {
   }
   await p.waitForSelector(".signin");
   await p.evaluate(() => sessionStorage.ticket = "test");
+  await p.goto("/");
+  await p.locator('#quick [data-act="logout"]').waitFor();
+  assert.equal(await signIn.count(),0);
+  await p.goto("/admin/");
   await p.reload();
   await p.waitForSelector(".dashboard");
   await layout("admin", 1280);

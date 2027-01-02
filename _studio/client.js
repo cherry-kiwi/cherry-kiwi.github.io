@@ -70,8 +70,38 @@ const localInterval = 12_000,
 // Only the expiry goes into shared storage. A timestamp is never proof of login.
 const ownerKey = "taste.ownerUntil";
 const sharedUntil = () => Number(localStorage.getItem(ownerKey)) || 0;
+let sessionChecked = false;
+function homeLogin() {
+  const link = $("#login");
+  if (!link) return;
+  const show = sessionChecked && !ownerVerified && document.body.dataset.layout === "home";
+  link.hidden = show;
+  if (!show) {
+    $("#homeLogin")?.remove();
+    return;
+  }
+  if ($("#homeLogin")) return;
+  const button = document.createElement("button");
+  button.id = "homeLogin";
+  button.type = "button";
+  button.textContent = "관리자 로그인";
+  button.title = "GitHub 계정으로 관리자 로그인";
+  button.onclick = async () => {
+    if (!api || api === "/lab" || loginCooldown()) return go("/admin/");
+    button.disabled = true;
+    try {
+      await login(() => { delete session.afterLogin; });
+    } catch (err) {
+      button.disabled = false;
+      warn(err);
+    }
+  };
+  link.after(button);
+}
 function displayOwner(visible) {
   ownerVerified = visible;
+  sessionChecked = true;
+  homeLogin();
   for (const el of all(".entryBar .postActions, .lockedForm .ownerOpen"))
     el.hidden = !visible;
   if (!visible) $("#quick").replaceChildren();
@@ -391,6 +421,7 @@ function shelf() {
     const showOriginal = !!original && atStart;
     const layout = atStart ? initialLayout : "home";
     document.body.dataset.layout = layout;
+    homeLogin();
     arrangeHome(layout === "home");
     tagPage = layout === "tags";
     const [folder, previousTag] = priorFolder(
@@ -2914,6 +2945,8 @@ async function init() {
     }
   }
   if (!verified || error) {
+    sessionChecked = true;
+    homeLogin();
     if (admin)
       admin.innerHTML = `<section class="signin"><img src="/assets/cherry.svg" width="68"><h2>${esc(s.name)} 관리</h2><p>${esc(error || (api === "/lab" ? "체험판 실행 창에 표시된 전용 주소로 접속하세요." : api ? "등록된 운영자만 로그인할 수 있습니다." : "GitHub 인증 서버 연결 전입니다. AUTH_SETUP.md를 확인하세요."))}</p>${api && api !== "/lab" ? btn("login", "GitHub 로그인", "active") : ""}</section>`;
     if (admin && !error && /^#(?:edit|delete):/.test(session.afterLogin)) {
