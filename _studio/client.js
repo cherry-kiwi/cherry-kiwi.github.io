@@ -8,6 +8,7 @@ import { watchlist } from "./watchlist.js";
 import { thoughtAssistant } from "./thoughts.js";
 import { isReview, foldsReview, gameScore, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
 import { reviewSections } from "./review-folds.js";
+import { firstImage, thumbnail } from "./thumbnail.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import {
@@ -885,7 +886,8 @@ async function view(a) {
         '</section><p>최근 배포　<a id="deploy">확인 중</a></p>',
     );
     if (recent) {
-      const photo = recent.files?.[recent.cover?.slice(1)] || recent.cover;
+      const path = thumbnail(recent, draftContent(recent));
+      const photo = recent.files?.[path.slice(1)] || path;
       if (photo && /^(data:image\/|\/assets\/)/.test(photo)) {
         const img = new Image();
         img.className = "draftPic";
@@ -1157,7 +1159,8 @@ function arrangeEditor() {
   time.className = "pubTime";
   const coverRow = document.createElement("div");
   coverRow.className = "coverRow";
-  coverRow.innerHTML = "<b>대표 이미지</b>";
+  coverRow.innerHTML = '<b>대표 이미지　<small id="coverMode"></small></b>';
+  clearBtn.textContent = "자동으로 변경";
   move(coverRow, image, coverBtn, clearBtn);
   coverBtn.textContent = live.cover ? "변경" : "사진 선택";
   rating.className = "ratingRow";
@@ -1432,6 +1435,7 @@ function editor(d) {
     }
     if (el === rich || rich.contains(el)) syncRich();
     if (el === md) d.body = md.value;
+    if (el === md || k === "locked" || k === "spoiler") cover();
     touch();
   };
   $("#form").onpaste = (e) => {
@@ -1457,7 +1461,6 @@ function editor(d) {
   mode();
   stars();
   visibility();
-  cover();
   let nextSync = Date.now() + syncInterval;
   autosave = setInterval(() => {
     if (live !== d || busy || saving) return;
@@ -1592,24 +1595,33 @@ function showImages(root) {
     }
   }
 }
-function markImages() {
+function draftContent(draft) {
+  const template = document.createElement("template");
+  template.innerHTML = clean(marked.parse(draft.body || ""));
+  return template.content;
+}
+function cover() {
+  const root = live.source ? draftContent(live) : $("#rich");
+  const path = live.cover || firstImage(root);
+  let markedCover = false;
   for (const fig of all("#rich figure")) {
     const img = $("img", fig);
     if (!img) continue;
-    const selected =
-      !!live.cover &&
-      (img.dataset.src || img.getAttribute("src")) === live.cover;
-    fig.dataset.coverLabel = selected ? "★ 대표" : "☆ 대표 지정";
+    const selected = !markedCover && !!path &&
+      (img.dataset.src || img.getAttribute("src")) === path;
+    if (selected) markedCover = true;
+    fig.dataset.coverLabel = selected ? (live.cover ? "★ 대표" : "★ 자동") : "☆ 대표 지정";
     fig.toggleAttribute("data-is-cover", selected);
   }
-}
-function cover() {
-  markImages();
   const el = $("#cover");
-  el.hidden = !live.cover;
+  $("#coverMode").textContent = live.locked || live.spoiler ? "목록에서 숨김"
+    : live.cover ? "직접 지정" : path ? "자동 · 본문 첫 이미지" : "첫 이미지를 자동으로 사용해요";
+  el.hidden = !path;
   $('[data-act="cover"]').textContent = live.cover ? "변경" : "사진 선택";
   $('[data-act="clearCover"]').hidden = !live.cover;
-  if (live.cover) el.src = live.files[live.cover.slice(1)] || live.cover;
+  const src = live.files?.[path.slice(1)] || path;
+  if (!src) el.removeAttribute("src");
+  else if (el.getAttribute("src") !== src) el.setAttribute("src", src);
 }
 function mode() {
   const d = live;
@@ -1623,8 +1635,8 @@ function mode() {
   else {
     $("#rich").innerHTML = clean(marked.parse(d.body));
     showImages($("#rich"));
-    markImages();
   }
+  cover();
 }
 function syncRich() {
   const copy = $("#rich").cloneNode(true);
@@ -1638,6 +1650,7 @@ function syncRich() {
     fig.removeAttribute("data-is-cover");
   }
   live.body = copy.innerHTML;
+  cover();
 }
 function command(k, v) {
   const r = $("#rich");
@@ -1657,11 +1670,11 @@ function insert(html) {
     const m = $("#md");
     m.setRangeText("\n" + html + "\n", m.selectionStart, m.selectionEnd, "end");
     live.body = m.value;
+    cover();
     touch();
   } else {
     command("insertHTML", html);
     showImages($("#rich"));
-    markImages();
   }
 }
 function tool(k) {
@@ -1789,7 +1802,6 @@ async function attach(files, kind = "") {
       }
       chosen.src = chosen.dataset.src = paths[0];
       showImages($("#rich"));
-      markImages();
       syncRich();
     } else {
       const col =
@@ -2145,13 +2157,15 @@ ${
     : ""
 }<label>카테고리<select id="pubcat">${options(cats, live.category)}</select></label>
  <label>태그<input id="pubtags" value="${esc(live.tags)}"></label><label>발행 시각 · 한국 시간<input id="pubtime" type="datetime-local" max="${kstMinute()}" value="${esc(live.publishedAt)}"></label><small>비워 두면 지금 시각으로 발행합니다. 예약 발행은 지원하지 않아요.</small>
- ${live.cover ? "대표 이미지 지정됨" : "대표 이미지 없음"}　${live.pin ? "상단 고정" : ""}　${live.spoiler ? "스포일러" : ""}
+ <span id="pubCover">대표 이미지 · ${esc($("#coverMode").textContent)}</span>　${live.pin ? "상단 고정" : ""}　${live.spoiler ? "스포일러" : ""}
  <p id="publicNote" ${live.locked ? "hidden" : ""}>공개로 발행한 내용은 저장소 이력에 남습니다.</p>${btn("confirm", "발행하기", "active")}`,
   );
   const protection = $("#protectedMode", m);
   if (protection)
     protection.onchange = () => {
       live.locked = protection.checked;
+      cover();
+      $("#pubCover", m).textContent = "대표 이미지 · " + $("#coverMode").textContent;
       touch();
       $('[data-key="locked"]').checked = live.locked;
       $("#lockOptions", m).hidden = !live.locked;

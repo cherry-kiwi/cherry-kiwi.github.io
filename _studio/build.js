@@ -5,6 +5,7 @@ import sanitize from "sanitize-html";
 import { parse } from "./shared.js";
 import { isReview, foldsReview, gameScore, reviewBody, reviewHeader } from "./review.js";
 import { reviewSections } from "./review-folds.js";
+import { thumbnail } from "./thumbnail.js";
 import { postNavigation } from "./post-navigation.js";
 import { parseDocument, DomUtils } from "htmlparser2";
 import { marked } from "marked";
@@ -86,6 +87,7 @@ for (const p of catalog.posts) {
   Object.assign(p, { meta, body, category });
 }
 const navigation = postNavigation(catalog.posts);
+const url = "https://cherry-kiwi.github.io";
 for (const p of catalog.posts) {
   const { meta, body, category } = p;
   const record = { ...meta, category };
@@ -102,7 +104,8 @@ for (const p of catalog.posts) {
   }
   if (!raw.includes("<!--BEGIN-BODY-->") || !raw.includes("<!--END-BODY-->"))
     throw Error("Missing post boundaries " + file);
-  const page = raw.replace(
+  let cover;
+  let page = raw.replace(
     /<!--BEGIN-BODY-->([\s\S]*?)<!--END-BODY-->/,
     (_, html) => {
       let content = reviewBody(meta.archive_edit ? marked.parse(body) : html, record);
@@ -110,16 +113,21 @@ for (const p of catalog.posts) {
         content = reviewSections(parseDocument(content).childNodes, meta.cover,
           (node) => DomUtils.getOuterHTML(node, { encodeEntities: "utf8" }));
       }
-      return '<main class="text">' + clean(content) + "</main>";
+      const output = clean(content);
+      cover = thumbnail(meta, parseDocument(output));
+      const small = cover.replace(/\.[^.]+$/, "-thumb.webp");
+      p.thumb = catalog.images.includes(small) ? small : cover;
+      return '<main class="text">' + output + "</main>";
     },
   );
+  if (cover && !meta.cover) {
+    const image = URL.parse(cover, url + p.url);
+    if (image?.protocol === "https:") {
+      page = page.replace(/<meta property="og:image" content="[^"]*">/,
+        () => '<meta property="og:image" content="' + image.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;") + '">');
+    }
+  }
   write(file, page.replace("<!--POST-NAV-->", () => navigation(p)));
-  const first = page
-    .split('class="text">')[1]
-    ?.match(/<img[^>]+src="([^"]+)"/)?.[1];
-  const cover = meta.cover || first || "";
-  const small = cover.replace(/\.[^.]+$/, "-thumb.webp");
-  p.thumb = catalog.images.includes(small) ? small : cover;
 }
 write("_site/catalog.json", JSON.stringify(catalog));
 const escape = (s) =>
@@ -127,8 +135,7 @@ const escape = (s) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-const s = catalog.settings,
-  url = "https://cherry-kiwi.github.io";
+const s = catalog.settings;
 write(
   "_site/feed.xml",
   '<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>' +
