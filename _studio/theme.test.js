@@ -80,7 +80,13 @@ try {
     const brand = await p.locator("header .brand").boundingBox();
     assert(box && box.x >= brand.x + brand.width && box.x + box.width <= width, "login "+width);
     assert.equal(await p.locator("#login").isVisible(),false);
+    assert.equal(await p.locator('nav a[href^="/admin/"]:visible').count(),0);
   }
+  await p.setViewportSize({width:390,height:850});
+  await p.locator("#openMenu").click();
+  assert.equal(await p.locator('.menuLinks a[href^="/admin/"]:visible').count(),0);
+  await p.keyboard.press("Escape");
+  await p.setViewportSize({width:1366,height:850});
   const loginTab = await context.newPage();
   await loginTab.goto("/");
   await loginTab.locator("#homeLogin").click();
@@ -136,6 +142,13 @@ try {
   await p.goto("/");
   await p.locator('#quick [data-act="logout"]').waitFor();
   assert.equal(await signIn.count(),0);
+  await p.setViewportSize({width:1366,height:850});
+  assert.equal(await p.locator('header nav a[href^="/admin/"]:visible').count(),2);
+  await p.setViewportSize({width:390,height:850});
+  assert.equal(await p.locator('.dock a[href^="/admin/"]:visible').count(),3);
+  await p.locator("#openMenu").click();
+  assert.equal(await p.locator('.menuLinks a[href^="/admin/"]:visible').count(),2);
+  await p.keyboard.press("Escape");
   await p.goto("/admin/");
   await p.reload();
   await p.waitForSelector(".dashboard");

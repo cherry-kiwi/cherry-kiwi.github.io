@@ -75,7 +75,7 @@ function homeLogin() {
   const link = $("#login");
   if (!link) return;
   const show = sessionChecked && !ownerVerified && document.body.dataset.layout === "home";
-  link.hidden = show;
+  link.hidden = !ownerVerified;
   if (!show) {
     $("#homeLogin")?.remove();
     return;
@@ -100,6 +100,7 @@ function homeLogin() {
 }
 function displayOwner(visible) {
   ownerVerified = visible;
+  document.body.toggleAttribute("data-owner", visible);
   sessionChecked = true;
   homeLogin();
   for (const el of all(".entryBar .postActions, .lockedForm .ownerOpen"))
