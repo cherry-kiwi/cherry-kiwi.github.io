@@ -89,6 +89,8 @@ try {
   await p.setViewportSize({width:1366,height:850});
   const loginTab = await context.newPage();
   await loginTab.goto("/");
+  await loginTab.locator("a.card").first().click();
+  await loginTab.waitForSelector('body[data-layout="post"]');
   await loginTab.locator("#homeLogin").click();
   await loginTab.waitForURL("https://github.com/login/oauth/authorize?**");
   assert.equal(new URL(loginTab.url()).searchParams.get("redirect_uri"),origin+"/admin/");
@@ -136,6 +138,7 @@ try {
     await p.goto(url);
     await verify(p, "dark");
     await layout(key, 390);
+    if (key === "post" || key === "review") await signIn.waitFor();
   }
   await p.waitForSelector(".signin");
   await p.evaluate(() => sessionStorage.ticket = "test");
@@ -156,7 +159,17 @@ try {
   await p.locator("#openMenu").click();
   assert.equal(await p.locator('.menuLinks a[href^="/admin/"]:visible').count(),2);
   await p.keyboard.press("Escape");
+  await p.locator("a.card").first().click();
+  await p.waitForSelector('body[data-layout="post"]');
+  await signOut.waitFor();
+  for (const width of [1366,320,390]) {
+    await p.setViewportSize({width,height:850});
+    assert.equal(await p.getByRole("button",{name:"로그아웃"}).count(),1);
+    const box = await signOut.boundingBox();
+    assert(box && box.x >= 0 && box.x + box.width <= width);
+  }
   await Promise.all([p.waitForResponse("**/mock/logout"), signOut.click()]);
+  await p.waitForURL("/");
   await signIn.waitFor();
   assert.equal(await p.locator('.dock a[href^="/admin/"]:visible').count(),0);
   await p.evaluate(() => sessionStorage.ticket = "test");

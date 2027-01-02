@@ -74,7 +74,7 @@ let sessionChecked = false;
 function homeLogin() {
   const link = $("#login");
   if (!link) return;
-  const show = sessionChecked && document.body.dataset.layout === "home";
+  const show = sessionChecked && ["home", "post"].includes(document.body.dataset.layout);
   link.hidden = !ownerVerified;
   if (!show) {
     $("#homeLogin")?.remove();
