@@ -2224,6 +2224,15 @@ async function editable(p, copy = false) {
 function publish() {
   if (!live.title?.trim() && !live.work?.trim())
     throw Error("제목이나 작품명을 입력하세요");
+  // Existing public posts already have their publication settings in the editor.
+  if (live.path && !live.restore && !live.lockRev && !live.locked) {
+    const time = $('[data-key="publishedAt"]');
+    time.max = kstMinute();
+    if (!time.reportValidity()) return;
+    live.tags = tidyTags(live.tags || "", tags);
+    $('[data-key="tags"]').value = live.tags;
+    return commit({ ...live, action: "save" });
+  }
   const m = modal(
     "게시글 발행 설정",
     `<p>${esc(live.title || live.work)}</p>
@@ -2302,8 +2311,8 @@ async function commit(d, fromWriting = false) {
   try {
     const editing = d.action === "save" && d.path && !d.restore;
     if (live) {
-      // Publishing an edit needs a local recovery point, not another cloud upload.
-      await save(true, editing);
+      // Publishing never requires a successful cloud draft upload.
+      await save(true, true);
       d.cloudRev = live.cloudRev;
     }
     const files = {},
@@ -2319,11 +2328,22 @@ async function commit(d, fromWriting = false) {
     const payload = { ...d, files };
     if (editing) {
       payload.id = recordId(d);
-      // The worker's cloudRev refers to a draft keyed by the *post* ID.
-      // A separate edit draft must be cleaned up by its own ID and revision.
+      // Cleanup of the independent edit draft is conditional on its own revision.
       delete payload.cloudRev;
     }
-    const { sha, draftRemoved } = await call("/commit", payload);
+    const { sha, draftRemoved } = await call("/commit", payload).catch(async error => {
+      // An unrelated deployment can change the repository revision mid-edit.
+      // Retry once only if the public post and its category are still identical.
+      if (!editing || error.status !== 409 || !/다른 변경|버전 충돌/.test(error.message)) throw error;
+      const latest = await (await fetch("/catalog.json?t=" + Date.now(), {cache:"no-store"})).json();
+      const before = posts.find(p => p.path === d.path);
+      const next = latest.posts.find(p => p.path === d.path);
+      if (!before || !next || latest.head === d.head ||
+          before.body !== next.body || before.category !== next.category ||
+          JSON.stringify(before.meta) !== JSON.stringify(next.meta)) throw error;
+      payload.head = d.head = latest.head;
+      return call("/commit", payload);
+    });
     dirty = false;
     if (live && live.id === d.id) live.unsynced = false;
     clearInterval(autosave);
@@ -2599,8 +2619,7 @@ async function action(e) {
       break;
     }
     case "publish":
-      publish();
-      break;
+      return publish();
     case "clearCover":
       live.cover = "";
       cover();

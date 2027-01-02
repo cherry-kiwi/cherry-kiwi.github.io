@@ -15,7 +15,7 @@ try {
   p.setDefaultTimeout(10000);
   const errors = [];
   p.on("pageerror", e => errors.push(e.message));
-  let saved;
+  let saved, drift = false;
   const prepared = [], removed = [];
   const originalId = post.meta.id_archive;
   const oldDraft = {id: originalId, rev: "other-revision", title: "기존 동기화 초안", saved: 1};
@@ -25,6 +25,11 @@ try {
     if (url.origin !== origin) return route.abort();
     if (url.pathname === "/sync/commit") {
       saved = request.postDataJSON();
+      if (drift) {
+        drift = false;
+        catalog.head = "b".repeat(40);
+        return route.fulfill({status:409, json:{error:"다른 변경이 있습니다."}});
+      }
       return route.fulfill({ json: {sha} });
     }
     if (url.pathname === "/sync/drafts/list") return route.fulfill({json:{items:[oldDraft]}});
@@ -73,8 +78,7 @@ try {
   const select = p.locator('[data-key="category"]');
   await select.selectOption(category);
   await p.locator('[data-act="publish"]').click();
-  assert.equal(await p.locator("#pubcat").inputValue(), category);
-  await p.locator('[data-act="confirm"]').click();
+  assert.equal(await p.locator("#pubcat").count(), 0);
   await p.waitForSelector("#deploy");
   assert.equal(saved.category, category);
   assert.equal(saved.id, originalId);
@@ -111,13 +115,13 @@ try {
   await p.goto("/admin/#draft");
   await p.locator('[data-act="resume:' + originalId + '"]').click();
   assert.equal(await p.locator("#md").inputValue(), recovery.body);
+  drift = true;
   await p.locator('[data-act="publish"]').click();
-  await p.locator('[data-act="confirm"]').click();
   await p.waitForSelector("dialog #deploy");
   assert.equal(saved.path, post.path);
   assert.equal(saved.id, originalId);
   assert.equal(saved.body, recovery.body);
-  assert.equal(saved.head, sha);
+  assert.equal(saved.head, "b".repeat(40));
   assert.equal(removed.length, 1);
   assert.equal(prepared.length, 1);
   assert.deepEqual(errors, []);
