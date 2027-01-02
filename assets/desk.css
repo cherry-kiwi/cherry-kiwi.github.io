@@ -8,6 +8,7 @@
 #top { background: #fffefd; border-inline: 1px solid #d8cfd2; }
 #top > header { border-bottom: 1px solid var(--rule); }
 #top #login[hidden] { display: none; }
+body[data-layout="home"] #quick [data-act="logout"] { display: none; }
 /* Keep owner navigation hidden while the server verifies the session. */
 body:not([data-owner]) :is(#top > header nav, .dock, .menuLinks) a[href^="/admin/"] {
   display: none;

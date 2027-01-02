@@ -140,8 +140,15 @@ try {
   await p.waitForSelector(".signin");
   await p.evaluate(() => sessionStorage.ticket = "test");
   await p.goto("/");
-  await p.locator('#quick [data-act="logout"]').waitFor();
+  const signOut = p.locator('#homeLogin[data-act="logout"]');
+  await signOut.waitFor();
   assert.equal(await signIn.count(),0);
+  for (const width of [320,390,780,781,1366]) {
+    await p.setViewportSize({width,height:850});
+    assert.equal(await p.getByRole("button",{name:"로그아웃"}).count(),1);
+    const box = await signOut.boundingBox();
+    assert(box && box.x >= 0 && box.x + box.width <= width);
+  }
   await p.setViewportSize({width:1366,height:850});
   assert.equal(await p.locator('header nav a[href^="/admin/"]:visible').count(),2);
   await p.setViewportSize({width:390,height:850});
@@ -149,6 +156,10 @@ try {
   await p.locator("#openMenu").click();
   assert.equal(await p.locator('.menuLinks a[href^="/admin/"]:visible').count(),2);
   await p.keyboard.press("Escape");
+  await Promise.all([p.waitForResponse("**/mock/logout"), signOut.click()]);
+  await signIn.waitFor();
+  assert.equal(await p.locator('.dock a[href^="/admin/"]:visible').count(),0);
+  await p.evaluate(() => sessionStorage.ticket = "test");
   await p.goto("/admin/");
   await p.reload();
   await p.waitForSelector(".dashboard");

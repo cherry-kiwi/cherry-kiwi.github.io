@@ -74,16 +74,24 @@ let sessionChecked = false;
 function homeLogin() {
   const link = $("#login");
   if (!link) return;
-  const show = sessionChecked && !ownerVerified && document.body.dataset.layout === "home";
+  const show = sessionChecked && document.body.dataset.layout === "home";
   link.hidden = !ownerVerified;
   if (!show) {
     $("#homeLogin")?.remove();
     return;
   }
-  if ($("#homeLogin")) return;
+  const previous = $("#homeLogin");
+  if (previous && (previous.dataset.act === "logout") === ownerVerified) return;
+  previous?.remove();
   const button = document.createElement("button");
   button.id = "homeLogin";
   button.type = "button";
+  link.after(button);
+  if (ownerVerified) {
+    button.dataset.act = "logout";
+    button.textContent = "로그아웃";
+    return;
+  }
   button.textContent = "관리자 로그인";
   button.title = "GitHub 계정으로 관리자 로그인";
   button.onclick = async () => {
@@ -96,7 +104,6 @@ function homeLogin() {
       warn(err);
     }
   };
-  link.after(button);
 }
 function displayOwner(visible) {
   ownerVerified = visible;
