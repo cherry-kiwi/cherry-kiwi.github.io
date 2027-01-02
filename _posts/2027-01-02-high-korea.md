@@ -7,7 +7,7 @@ categories:
   - 영상 › 다큐
 id_archive: a2a1a0ad-35f2-497f-80b1-a4021a42c051
 archive_edit: true
-updated: 2027-01-02T13:28:25.735Z
+updated: 2027-01-02T14:07:14.003Z
 work: ""
 original: ""
 year: ""
@@ -207,5 +207,3 @@ cover: /assets/images/posts/2027/a2a1a0ad-35f2-497f-80b1-a4021a42c051/4de7b12b-6
 </details>
 
 </details>
-
-*시청 메모를 중심으로 [넷플릭스 회차 소개](https://www.netflix.com/kr/title/82082996)와 [부산 편 연출자 인터뷰](https://enews.imbc.com/News/ViewAmp/529708)를 참고해 구성했다. 사건 관계와 용어는 [뉴스타파 취재기](https://newstapa.org/article/iUEGY), [연합뉴스 사건 경과](https://www.yna.co.kr/view/AKR20260324158500004), [GHB 자료](https://www.dea.gov/factsheets/ghb-gamma-hydroxybutyric-acid)로 확인했다.*
