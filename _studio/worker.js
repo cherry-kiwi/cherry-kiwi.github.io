@@ -1,6 +1,7 @@
 import { openLocked, lockedPart, storeLocked } from "./locked.js";
 import { serveClip } from "./private-video.js";
 import { draftAPI, removeDraft } from "./draft-api.js";
+import { applyEdits, readEdits, writeEdit } from "./live.js";
 import { watchlistAPI } from "./watchlist-api.js";
 import YAML from "yaml";
 import {
@@ -37,7 +38,7 @@ function asset(x) {
   check(!x || /^\/assets\/[^<>"'\\\r\n]+$/.test(x));
   return x || "";
 }
-export function changes(c, d) {
+export function changes(c, d, onPublicEdit) {
   if (c.head !== d.head)
     fail("버전 충돌 · 배포가 끝난 후 새로고침하세요. 초안은 보존됩니다.", 409);
   const additions = [],
@@ -272,6 +273,9 @@ export function changes(c, d) {
       return { additions, deletions };
     }
     add(path, "---\n" + YAML.stringify(m, { lineWidth: 0 }) + "---\n" + d.body);
+    if (before && !before.meta.lockRev && !m.lockRev && !d.restore)
+      onPublicEdit?.({path, url: before.url, meta: m, category: m.categories[0],
+        date: m.date.slice(0, 10), body: d.body});
   }
   for (const [path, contents] of Object.entries(d.files || {})) {
     check(
@@ -597,10 +601,19 @@ async function handle(request, e, headers) {
   const catalog = await (
     await fetch(e.SITE + "/catalog.json?v=" + d.head, { cache: "no-store" })
   ).json();
+  const base = catalog.head;
+  let prior = {};
+  if (catalog.liveVersion && base !== d.head) {
+    prior = await readEdits(db);
+    applyEdits(catalog, prior);
+  }
   const previous = catalog.posts.find((x) => x.path === d.path)?.meta.lockRev;
   const locking = d.action === "save" && d.locked;
   if (locking) d.lockRev = crypto.randomUUID();
-  const fileChanges = changes(catalog, d);
+  let edit;
+  const fileChanges = changes(catalog, d, post => {
+    if (catalog.liveVersion && d.instant === true && !locking) edit = post;
+  });
   if (locking) await storeLocked(db, e.DB, d, previous, d.lockRev, e.DEFAULT_LOCK_KEY);
   const result = await gh("graphql", {
     query:
@@ -608,7 +621,7 @@ async function handle(request, e, headers) {
     variables: {
       input: {
         branch: { repositoryNameWithOwner: e.REPO, branchName: "main" },
-        message: { headline: "Taste Archive · " + d.action },
+        message: { headline: "Taste Archive · " + (edit ? "live" : d.action) },
         expectedHeadOid: d.head,
         fileChanges,
       },
@@ -620,12 +633,29 @@ async function handle(request, e, headers) {
       "저장 거절 · 변경 충돌, 브랜치 권한 또는 첨부 크기를 확인하세요.",
       409,
     );
+  let instant = false;
+  if (edit) {
+    try {
+      const images = {};
+      const folder = "/assets/images/posts/";
+      for (const [path, revision] of Object.entries(prior.assets || {}))
+        if (path.startsWith(folder) && path.split("/")[5] === edit.meta.id_archive)
+          images[path] = revision;
+      for (const file of fileChanges.additions)
+        if (imagePath.test(file.path)) images["/" + file.path] = sha;
+      await writeEdit(e, base, sha, edit, images);
+      instant = true;
+    } catch (error) {
+      // The Pages workflow verifies this SHA and rebuilds if the fast path failed.
+      console.error("Public update deferred to Pages", error.name);
+    }
+  }
   if (previous && (locking || d.action === "delete"))
     await db("DELETE FROM locked_posts WHERE rev=?", previous).run();
   const draftRemoved =
     !synced ||
     (await removeDraft(db, e.OWNER_ID, d.id, synced).catch(() => false));
-  return { sha, draftRemoved };
+  return { sha, draftRemoved, instant };
 }
 export default {
   async fetch(req, env) {
@@ -637,6 +667,15 @@ export default {
       "Cache-Control": "no-store",
     };
     try {
+      if (req.method === "GET" && new URL(req.url).pathname === "/live") {
+        const db = sql => env.DB.prepare(sql);
+        const delta = await readEdits(db);
+        return Response.json(delta, { headers });
+      }
+      if (req.method === "GET" && new URL(req.url).pathname === "/live/head") {
+        const row = await env.DB.prepare("SELECT sha FROM archive_public_edits ORDER BY seq DESC LIMIT 1").first();
+        return Response.json({head: row?.sha || null}, { headers });
+      }
       if (new URL(req.url).pathname.startsWith("/locked/video/") && req.method !== "OPTIONS")
         return await serveClip(req, env, headers);
       return Response.json(await handle(req, env, headers), { headers });

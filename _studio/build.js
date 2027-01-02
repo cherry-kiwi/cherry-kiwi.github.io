@@ -26,6 +26,7 @@ if (process.platform === "win32") {
 } else
   execFileSync("bundle", ["exec", "jekyll", "build"], { stdio: "inherit" });
 const catalog = JSON.parse(read("_site/catalog.json"));
+catalog.liveVersion = 1;
 catalog.head =
   process.env.GITHUB_SHA ||
   execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();

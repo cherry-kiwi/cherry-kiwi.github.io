@@ -9,6 +9,8 @@ import { thoughtAssistant } from "./thoughts.js";
 import { isReview, foldsReview, gameScore, reviewBody, reviewHeader, reviewTemplate, fieldName } from "./review.js";
 import { reviewSections } from "./review-folds.js";
 import { firstImage, thumbnail } from "./thumbnail.js";
+import { applyEdits } from "./live.js";
+import { postNavigation } from "./post-navigation.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import {
@@ -2328,14 +2330,15 @@ async function commit(d, fromWriting = false) {
     const payload = { ...d, files };
     if (editing) {
       payload.id = recordId(d);
+      payload.instant = !d.locked && !d.lockRev;
       // Cleanup of the independent edit draft is conditional on its own revision.
       delete payload.cloudRev;
     }
-    const { sha, draftRemoved } = await call("/commit", payload).catch(async error => {
+    const { sha, draftRemoved, instant } = await call("/commit", payload).catch(async error => {
       // An unrelated deployment can change the repository revision mid-edit.
       // Retry once only if the public post and its category are still identical.
       if (!editing || error.status !== 409 || !/다른 변경|버전 충돌/.test(error.message)) throw error;
-      const latest = await (await fetch("/catalog.json?t=" + Date.now(), {cache:"no-store"})).json();
+      const { catalog: latest } = await readCatalog("?t=" + Date.now());
       const before = posts.find(p => p.path === d.path);
       const next = latest.posts.find(p => p.path === d.path);
       if (!before || !next || latest.head === d.head ||
@@ -2355,6 +2358,12 @@ async function commit(d, fromWriting = false) {
       });
     }
     localStorage.lastDeploy = sha;
+    if (instant) {
+      const url = posts.find(p => p.path === d.path).url;
+      m.innerHTML = `<h2>발행 완료</h2><p id="deploy">${esc(d.category)} · 수정한 글을 공개했어요.</p>
+        <a id="fresh" href="${esc(url)}">블로그에서 확인 ↗</a>　<a href="/admin/">관리로 돌아가기</a>`;
+      return;
+    }
     if (d.action === "save" && d.path) {
       localStorage.setItem(pendingKey, JSON.stringify({
         sha, base: d.head, path: d.path, category: d.category, at: Date.now(),
@@ -2683,11 +2692,81 @@ $("#openMenu").onclick = () =>
       esc(document.body.dataset.email) +
       '">메일</a><a href="/admin/">관리</a><a href="/admin/#new">글쓰기</a><a href="/about/">소개</a></nav>',
   );
+async function readCatalog(suffix) {
+  const [catalog, delta] = await Promise.all([
+    fetch("/catalog.json" + suffix, {cache:"no-store"}).then(r => r.json()),
+    api?.startsWith("https://") || api === "/sync"
+      ? fetch(api + "/live", {cache:"no-store", credentials:"omit", signal:AbortSignal.timeout(4500)})
+          .then(r => r.ok ? r.json() : null).catch(() => null)
+      : null,
+  ]);
+  const changed = applyEdits(catalog, delta);
+  return {catalog, changed, assets: changed.size ? delta.assets : {}};
+}
+
+function renderEdits(changed, assets) {
+  if (!changed.size) return;
+  // New images live at immutable GitHub URLs until the next static build.
+  // Keep the canonical path for editing, including for images in the rich editor.
+  const src = path => assets[path] ?
+    "https://raw.githubusercontent.com/cherry-kiwi/cherry-kiwi.github.io/" + assets[path] + path : path;
+  document.addEventListener("error", e => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    const path = img.getAttribute("src");
+    if (assets[path]) {
+      img.dataset.src = path;
+      img.src = src(path);
+    }
+  }, true);
+  const images = new Set(c.images);
+  for (const p of posts) {
+    if (!changed.has(p.path)) continue;
+    const cover = thumbnail(p.meta, draftContent(p));
+    const small = cover.replace(/\.[^.]+$/, "-thumb.webp");
+    p.thumb = src(images.has(small) ? small : cover);
+  }
+  if (!current) return;
+  const article = $(".shelves article");
+  if (!article) return;
+  const nav = $(".postNav", article);
+  if (nav) nav.outerHTML = postNavigation(posts)(current);
+  if (!changed.has(current.path)) return;
+  const d = {...current.meta, category:current.category, body:current.body};
+  const review = isReview(d);
+  if (d.category === "게임 › 후기") d.rating = gameScore(d,d.body);
+  article.classList.toggle("reviewPost", review);
+  document.title = d.title + " · " + s.name;
+  const infoBox = $("#info",article);
+  article.querySelector(":scope > h1")?.remove();
+  infoBox.innerHTML = review ? reviewHeader(d) : "";
+  if (!review) {
+    const title = document.createElement("h1");
+    title.textContent = d.title;
+    infoBox.before(title);
+  }
+  const time = $(".entryBar time",article);
+  time.textContent = current.date.replaceAll("-", ".") + " " + (d.date.slice(11,16) || "00:00");
+  const prose = $(".prose",article);
+  if (prose.parentElement.tagName === "DETAILS") prose.parentElement.replaceWith(prose);
+  if (d.spoiler) {
+    const spoiler = document.createElement("details");
+    spoiler.innerHTML = "<summary>스포일러 포함 · 본문 펼치기</summary>";
+    prose.before(spoiler);
+    spoiler.append(prose);
+  }
+  $(".text",prose).innerHTML = renderBody(d);
+  for (const img of all("img", article)) {
+    const path = img.getAttribute("src");
+    if (assets[path]) img.src = src(path);
+  }
+}
 async function init() {
   let redraw;
   const edit = pendingEdit();
   const suffix = edit || localStorage.lastDeploy ? "?t=" + Date.now() : "";
-  c = await (await fetch("/catalog.json" + suffix, { cache: "no-store" })).json();
+  const {catalog, changed, assets} = await readCatalog(suffix);
+  c = catalog;
   s = c.settings;
   posts = c.posts;
   if (edit && c.head === edit.base) {
@@ -2707,6 +2786,7 @@ async function init() {
   cats = uniq([...split(s.categories), ...posts.map((x) => x.category)]);
   tags = uniq([...split(s.tags), ...posts.flatMap((x) => split(x.meta.tags))]);
   current = posts.find((p) => p.path === document.body.dataset.path);
+  renderEdits(changed, assets);
   theme(s);
   if ($("#recordList")) {
     redraw = shelf();
@@ -2867,6 +2947,7 @@ async function init() {
 }
 window.addEventListener("storage", e => {
   if (e.key === ownerKey || e.key === null) syncTabs();
+  if (e.key === "lastDeploy" && e.newValue !== c?.head) refreshArchive();
   if (e.key === pendingKey) refreshArchive();
 });
 window.addEventListener("pageshow", e => {
