@@ -261,6 +261,13 @@ body[data-layout="tags"] .heading, .recentItem, .entry { border-bottom: 1px soli
 #admin .entry button:hover, #admin .types button:hover { background: var(--petal); color: var(--berry); }
 .writing #admin .bar { border-bottom: 1px solid var(--rule); }
 .writing .preferences > :is(label, details, .coverRow, .starSection) { border-top: 1px solid var(--rule); }
+.writing .coverHint { display: block; margin-top: 10px; font-size: 12px; }
+.writing .coverRow.dragging {
+  outline: 2px dashed currentColor;
+  outline-offset: 3px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
 .writing .bar button[data-act=save], .writing .preferences button[data-act=cover] {
   border: 1px solid #d7ced1; border-radius: 7px; background: white; box-shadow: none;
 }

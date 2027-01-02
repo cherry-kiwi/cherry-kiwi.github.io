@@ -724,6 +724,44 @@ function row(p) {
   const i = posts.indexOf(p);
   return `<div class="entry"><a href="${esc(p.url)}">${esc(p.meta.title)}<small>　${p.date} · ${esc(p.category)}</small></a>${ratings.control(i)}${btn("edit:" + i, "수정")}${btn("copy:" + i, "복제")}${btn("delete:" + i, "삭제")}</div>`;
 }
+// Bridge the gap between the GitHub commit and Pages. Never advance the
+// editor's base revision or persist the post body or uploaded files here.
+const pendingKey = "archive:publishedEdit";
+function pendingEdit() {
+  try {
+    const edit = JSON.parse(localStorage.getItem(pendingKey));
+    if (edit && Date.now() - edit.at < 600000 && /^[a-f0-9]{40}$/.test(edit.sha))
+      return edit;
+  } catch {}
+}
+function canRefreshArchive() {
+  return !live && !busy && !dirty && !saving && !ratings?.unsaved &&
+    !$("dialog[open]") && (!admin ? !!$("#recordList") && !$("#guestbook")
+      : admin.classList.contains("dashboard") || !!$("#rows"));
+}
+async function publishedHead() {
+  const res = await fetch("/archive-head.json?t=" + Date.now(), { cache: "no-store" });
+  if (res.ok) return (await res.json()).head;
+}
+function refreshArchive() {
+  if (!canRefreshArchive()) return;
+  if (admin && $("#rows")) {
+    session.archiveFilter = JSON.stringify([$("#find").value, $("#state").value, scrollY]);
+    history.replaceState({}, "", "/admin/#" + $("#rows").dataset.view);
+  }
+  location.reload();
+}
+function watchEdit(edit) {
+  const timer = setInterval(async () => {
+    if (pendingEdit()?.sha !== edit.sha) return clearInterval(timer);
+    if (document.hidden || !canRefreshArchive()) return;
+    const head = await publishedHead().catch(() => null);
+    if (head && head !== edit.base && canRefreshArchive()) {
+      clearInterval(timer);
+      refreshArchive();
+    }
+  }, 6000);
+}
 async function status(sha) {
   const el = $("#deploy");
   if (!el) return;
@@ -739,8 +777,15 @@ async function status(sha) {
       }[r.state] || "배포 상태 미확인";
     el.textContent = msg;
     if (r.link) el.href = r.link;
-    if (sha && r.state === "success") {
-      $("#fresh").hidden = false;
+    if (sha && r.state === "success" && $("#fresh")) {
+      const edit = pendingEdit();
+      const head = edit?.sha === sha ? await publishedHead().catch(() => null) : sha;
+      if (!head || head === edit?.base) {
+        el.textContent = "공개 페이지 갱신 중…";
+        return "waiting";
+      }
+      const link = $("#fresh");
+      if (link) link.hidden = false;
       busy = false;
     }
     return r.state;
@@ -954,6 +999,14 @@ async function view(a) {
         ),
         row,
       ));
+    $("#rows").dataset.view = a;
+    if (session.archiveFilter) {
+      const [query, state, y] = JSON.parse(session.archiveFilter);
+      delete session.archiveFilter;
+      $("#find").value = query;
+      $("#state").value = state;
+      requestAnimationFrame(() => scrollTo(0, y));
+    }
     $("#find").oninput = $("#state").onchange = filter;
     filter();
   } else if (a === "media") {
@@ -1162,6 +1215,26 @@ function arrangeEditor() {
   coverRow.innerHTML = '<b>대표 이미지　<small id="coverMode"></small></b>';
   clearBtn.textContent = "자동으로 변경";
   move(coverRow, image, coverBtn, clearBtn);
+  coverRow.insertAdjacentHTML("beforeend",
+    '<small class="coverHint">사진 한 장을 여기로 끌어다 놓으세요</small>');
+  coverRow.ondragover = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.dataTransfer.dropEffect = "copy";
+    coverRow.classList.add("dragging");
+  };
+  coverRow.ondragleave = (e) => {
+    if (!coverRow.contains(e.relatedTarget)) coverRow.classList.remove("dragging");
+  };
+  coverRow.ondrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    coverRow.classList.remove("dragging");
+    const files = [...e.dataTransfer.files];
+    if (files.length !== 1) return warn(Error("대표 이미지는 사진 한 장만 선택해 주세요."));
+    attach(files, "cover");
+  };
   coverBtn.textContent = live.cover ? "변경" : "사진 선택";
   rating.className = "ratingRow";
   const stars = document.createElement("section");
@@ -2242,14 +2315,27 @@ async function commit(d, fromWriting = false) {
     clearInterval(autosave);
     if (d.action === "save") await local("delete", d.id).catch(() => {});
     localStorage.lastDeploy = sha;
+    if (d.action === "save" && d.path) {
+      localStorage.setItem(pendingKey, JSON.stringify({
+        sha, base: d.head, path: d.path, category: d.category, at: Date.now(),
+      }));
+    }
     m.innerHTML = `<h2>저장 완료</h2>${draftRemoved === false ? "<p>동기화 초안이 남아 있습니다. 최신 내용을 확인하세요.</p>" : ""}<p>${esc(sha.slice(0, 8))} · <a id="deploy">배포 확인 중…</a></p><a hidden id="fresh" href="${esc(d.action === "save" ? d.url || "/record/" + d.id + "/" : "/")}">블로그에서 확인 ↗</a>　<a href="/admin/">관리로 돌아가기</a>`;
+    busy = false;
+    if (d.action === "save" && d.path) {
+      $("h2", m).insertAdjacentHTML("afterend",
+        "<p>저장한 카테고리 · <strong>" + esc(d.category) +
+        "</strong></p><p>관리 목록에 적용했어요. 공개 배포가 끝나면 아래에 글 링크가 표시돼요.</p>");
+    }
     if (fromWriting) {
       $("#fresh").href = "/admin/?updated=" + encodeURIComponent(sha) + "#new";
       $("#fresh").textContent = "글쓰기로 돌아가기 →";
     }
     for (let i = 0; i < 36 && m.isConnected; i++) {
-      if (["success", "failure", "cancelled"].includes(await status(sha)))
-        break;
+      const state = await status(sha);
+      if (["failure", "cancelled"].includes(state) && pendingEdit()?.sha === sha)
+        localStorage.removeItem(pendingKey);
+      if (["success", "failure", "cancelled"].includes(state)) break;
       await new Promise((r) => setTimeout(r, 5000));
     }
   } catch (e) {
@@ -2554,9 +2640,19 @@ $("#openMenu").onclick = () =>
   );
 async function init() {
   let redraw;
-  c = await (await fetch("/catalog.json", { cache: "no-store" })).json();
+  const edit = pendingEdit();
+  const suffix = edit || localStorage.lastDeploy ? "?t=" + Date.now() : "";
+  c = await (await fetch("/catalog.json" + suffix, { cache: "no-store" })).json();
   s = c.settings;
   posts = c.posts;
+  if (edit && c.head === edit.base) {
+    const saved = posts.find(p => p.path === edit.path);
+    if (saved && split(s.categories).includes(edit.category)) {
+      saved.category = edit.category;
+      saved.meta.categories = [edit.category];
+    }
+    watchEdit(edit);
+  }
   for (const p of posts) {
     if (p.category === "게임 › 후기" && p.meta.rating == null) {
       const score = gameScore(p.meta, p.body);
@@ -2726,9 +2822,11 @@ async function init() {
 }
 window.addEventListener("storage", e => {
   if (e.key === ownerKey || e.key === null) syncTabs();
+  if (e.key === pendingKey) refreshArchive();
 });
 window.addEventListener("pageshow", e => {
   if (e.persisted) syncTabs();
+  if (e.persisted && c && pendingEdit()?.base === c.head) refreshArchive();
 });
 window.addEventListener("beforeunload", (e) => {
   if (dirty || busy || saving || ratings?.unsaved) {

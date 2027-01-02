@@ -130,6 +130,7 @@ for (const p of catalog.posts) {
   write(file, page.replace("<!--POST-NAV-->", () => navigation(p)));
 }
 write("_site/catalog.json", JSON.stringify(catalog));
+write("_site/archive-head.json", JSON.stringify({ head: catalog.head }));
 const escape = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
