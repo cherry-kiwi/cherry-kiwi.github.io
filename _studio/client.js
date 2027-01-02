@@ -71,6 +71,36 @@ const localInterval = 12_000,
 const ownerKey = "taste.ownerUntil";
 const sharedUntil = () => Number(localStorage.getItem(ownerKey)) || 0;
 let sessionChecked = false;
+const readingPost = () => document.body.dataset.layout === "post";
+function rememberPost(state) {
+  delete session.afterLogin;
+  delete session.postLogin;
+  if (!readingPost()) return;
+  session.postLogin = JSON.stringify({
+    state, href: location.href, y: scrollY,
+    expanded: all(".shelves article details").map(el => el.open),
+  });
+}
+function postReturn(state) {
+  if (!session.postLogin) return;
+  const saved = JSON.parse(session.postLogin);
+  delete session.postLogin;
+  if (saved.state !== state) return;
+  const url = new URL(saved.href);
+  if (url.origin !== location.origin || url.pathname.startsWith("//")) return;
+  session.postPosition = JSON.stringify(saved);
+  return url.href;
+}
+function restorePost() {
+  if (!session.postPosition) return;
+  const saved = JSON.parse(session.postPosition);
+  delete session.postPosition;
+  if (saved.href !== location.href) return;
+  all(".shelves article details").forEach((el, i) => {
+    if (i < saved.expanded.length) el.open = saved.expanded[i];
+  });
+  requestAnimationFrame(() => scrollTo({top: saved.y, behavior: "instant"}));
+}
 function homeLogin() {
   const link = $("#login");
   if (!link) return;
@@ -95,10 +125,10 @@ function homeLogin() {
   button.textContent = "관리자 로그인";
   button.title = "GitHub 계정으로 관리자 로그인";
   button.onclick = async () => {
-    if (!api || api === "/lab" || loginCooldown()) return go("/admin/");
+    if (!api || api === "/lab" || (!readingPost() && loginCooldown())) return go("/admin/");
     button.disabled = true;
     try {
-      await login(() => { delete session.afterLogin; });
+      await login(rememberPost);
     } catch (err) {
       button.disabled = false;
       warn(err);
@@ -2451,6 +2481,13 @@ async function action(e) {
     await call("/logout");
     clearOwner(true);
     dirty = false;
+    if (readingPost()) {
+      if (current?.meta.lockRev) {
+        $(".shelves article")?.dispatchEvent(new Event("leave-post"));
+        location.reload();
+      }
+      return;
+    }
     go("/");
     return;
   }
@@ -2912,7 +2949,7 @@ async function init() {
         verified = result;
         rememberExpiry(result.expires);
         localStorage.removeItem("githubRetryAt");
-        const back = ratingReturn(q.get("state"));
+        const back = postReturn(q.get("state")) || ratingReturn(q.get("state"));
         if (back) {
           delete session.afterLogin;
           location.replace(back);
@@ -2980,6 +3017,7 @@ async function init() {
     btn("draft", "초안") +
     btn("watchlist", "볼 예정") +
     btn("logout", "로그아웃");
+  if (readingPost()) restorePost();
   if (admin) {
     $("#quick").innerHTML = "";
     window.addEventListener("hashchange", () => {

@@ -21,6 +21,12 @@ try {
       return route.fulfill({contentType:"text/html",body:"mock sign-in"});
     if (url.origin !== origin) return route.abort();
     if (url.pathname === "/mock/config") return route.fulfill({json:{client:"test"}});
+    if (url.pathname === "/mock/exchange")
+      return route.fulfill({json:{id:"test",expires:Date.now()+3600000}});
+    if (url.pathname === "/mock/locked/owner")
+      return route.fulfill({json:{token:"mock",pieces:1}});
+    if (url.pathname === "/mock/locked/part")
+      return route.fulfill({json:{data:JSON.stringify({body:"Temporary private text"})}});
     if (url.pathname.startsWith("/mock/")) {
       return route.fulfill({ json: { expires: Date.now() + 3600000, drafts: [], items: [] } });
     }
@@ -168,11 +174,42 @@ try {
     const box = await signOut.boundingBox();
     assert(box && box.x >= 0 && box.x + box.width <= width);
   }
+  const articleUrl = p.url();
   await Promise.all([p.waitForResponse("**/mock/logout"), signOut.click()]);
-  await p.waitForURL("/");
   await signIn.waitFor();
+  assert.equal(p.url(), articleUrl);
   assert.equal(await p.locator('.dock a[href^="/admin/"]:visible').count(),0);
-  await p.evaluate(() => sessionStorage.ticket = "test");
+  const expandable = posts.find(post => post.url.startsWith("/record/") &&
+    fs.readFileSync(path.join(root, post.url, "index.html"), "utf8").includes("<details"));
+  await p.goto(expandable.url + "?from=test#reading");
+  await signIn.waitFor();
+  const readingUrl = p.url();
+  const y = await p.evaluate(() => {
+    document.querySelector(".shelves article details").open = true;
+    scrollTo({top:180,behavior:"instant"});
+    return scrollY;
+  });
+  assert(y > 0);
+  await signIn.evaluate(el => el.click());
+  await p.waitForURL("https://github.com/login/oauth/authorize?**");
+  const state = new URL(p.url()).searchParams.get("state");
+  await p.goto("/admin/?code=mock&state="+encodeURIComponent(state));
+  await p.waitForURL(readingUrl);
+  await signOut.waitFor();
+  await p.waitForFunction(top => scrollY === top, y);
+  assert(await p.locator(".shelves article details").first().evaluate(el => el.open));
+  const locked = posts.find(post => post.meta.lockRev);
+  if (locked) {
+    await p.goto(locked.url);
+    await p.locator(".ownerOpen").click();
+    await p.getByText("Temporary private text").waitFor();
+    await signOut.click();
+    await signIn.waitFor();
+    await p.locator(".lockedForm").waitFor();
+    assert.equal(p.url(), new URL(locked.url,origin).href);
+    assert.equal(await p.getByText("Temporary private text").count(),0);
+    await p.evaluate(() => sessionStorage.ticket = "test");
+  }
   await p.goto("/admin/");
   await p.reload();
   await p.waitForSelector(".dashboard");
