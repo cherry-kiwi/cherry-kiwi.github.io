@@ -1,12 +1,38 @@
 ---
 layout: post
-date: 2027-01-02 22:23:18 +0900
+date: 2027-01-02 22:23:00 +0900
 title: "《High Korea: 약한 사람들》을 보고"
 permalink: /record/a2a1a0ad-35f2-497f-80b1-a4021a42c051/
 categories:
-  - 내생각
+  - 영상 › 다큐
 id_archive: a2a1a0ad-35f2-497f-80b1-a4021a42c051
 archive_edit: true
+updated: 2027-01-02T13:28:25.735Z
+work: ""
+original: ""
+year: ""
+genre: ""
+studio: ""
+director: ""
+developer: ""
+platform: ""
+started: ""
+finished: ""
+state: ""
+episode: ""
+hours: ""
+line: ""
+series: ""
+best: false
+favorite: false
+again: false
+spoiler: false
+pin: false
+type: 다큐
+tags:
+  - 다큐
+rating: 5
+cover: /assets/images/posts/2027/a2a1a0ad-35f2-497f-80b1-a4021a42c051/4de7b12b-66aa-4426-bf26-6ccb4afb3a7a.webp
 ---
 
 <details>
