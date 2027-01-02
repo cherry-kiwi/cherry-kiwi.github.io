@@ -26,7 +26,11 @@ if (process.platform === "win32") {
 } else
   execFileSync("bundle", ["exec", "jekyll", "build"], { stdio: "inherit" });
 const catalog = JSON.parse(read("_site/catalog.json"));
-catalog.liveVersion = 1;
+catalog.liveVersion = 2;
+// The reader gives new records a working link before their first static build.
+const reader = read("_site/record/index.html").replace("<!--POST-NAV-->", '<section class="postNav"></section>');
+write("_site/record/index.html", reader);
+write("_site/404.html", reader);
 catalog.head =
   process.env.GITHUB_SHA ||
   execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();

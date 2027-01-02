@@ -2327,23 +2327,24 @@ async function commit(d, fromWriting = false) {
     $("#step").textContent = Object.keys(files).length
       ? "이미지와 글을 전송 중입니다…"
       : "저장소에 반영 중입니다…";
-    const payload = { ...d, files };
+    const payload = { ...d, files, instant: d.action === "save" && !d.restore };
     if (editing) {
       payload.id = recordId(d);
-      payload.instant = !d.locked && !d.lockRev;
       // Cleanup of the independent edit draft is conditional on its own revision.
       delete payload.cloudRev;
     }
     const { sha, draftRemoved, instant } = await call("/commit", payload).catch(async error => {
       // An unrelated deployment can change the repository revision mid-edit.
       // Retry once only if the public post and its category are still identical.
-      if (!editing || error.status !== 409 || !/다른 변경|버전 충돌/.test(error.message)) throw error;
+      if (!payload.instant || error.status !== 409 || !/다른 변경|버전 충돌/.test(error.message)) throw error;
       const { catalog: latest } = await readCatalog("?t=" + Date.now());
       const before = posts.find(p => p.path === d.path);
       const next = latest.posts.find(p => p.path === d.path);
-      if (!before || !next || latest.head === d.head ||
+      if (latest.head === d.head) throw error;
+      if (editing ? (!before || !next ||
           before.body !== next.body || before.category !== next.category ||
-          JSON.stringify(before.meta) !== JSON.stringify(next.meta)) throw error;
+          JSON.stringify(before.meta) !== JSON.stringify(next.meta))
+          : latest.posts.some(p => p.meta.id_archive === d.id)) throw error;
       payload.head = d.head = latest.head;
       return call("/commit", payload);
     });
@@ -2359,8 +2360,8 @@ async function commit(d, fromWriting = false) {
     }
     localStorage.lastDeploy = sha;
     if (instant) {
-      const url = posts.find(p => p.path === d.path).url;
-      m.innerHTML = `<h2>발행 완료</h2><p id="deploy">${esc(d.category)} · 수정한 글을 공개했어요.</p>
+      const url = editing ? posts.find(p => p.path === d.path).url : readerUrl(d.id);
+      m.innerHTML = `<h2>발행 완료</h2><p id="deploy">${esc(d.category)} · ${d.locked ? "비밀번호로 보호된 글을 발행했어요." : "블로그에 바로 반영했어요."}</p>
         <a id="fresh" href="${esc(url)}">블로그에서 확인 ↗</a>　<a href="/admin/">관리로 돌아가기</a>`;
       return;
     }
@@ -2692,6 +2693,7 @@ $("#openMenu").onclick = () =>
       esc(document.body.dataset.email) +
       '">메일</a><a href="/admin/">관리</a><a href="/admin/#new">글쓰기</a><a href="/about/">소개</a></nav>',
   );
+const readerUrl = id => "/record/?id=" + encodeURIComponent(id);
 async function readCatalog(suffix) {
   const [catalog, delta] = await Promise.all([
     fetch("/catalog.json" + suffix, {cache:"no-store"}).then(r => r.json()),
@@ -2700,7 +2702,10 @@ async function readCatalog(suffix) {
           .then(r => r.ok ? r.json() : null).catch(() => null)
       : null,
   ]);
+  const existing = new Set(catalog.posts.map(p => p.path));
   const changed = applyEdits(catalog, delta);
+  for (const p of catalog.posts)
+    if (!existing.has(p.path)) p.url = readerUrl(p.meta.id_archive);
   return {catalog, changed, assets: changed.size ? delta.assets : {}};
 }
 
@@ -2733,7 +2738,7 @@ function renderEdits(changed, assets) {
   if (nav) nav.outerHTML = postNavigation(posts)(current);
   if (!changed.has(current.path)) return;
   const d = {...current.meta, category:current.category, body:current.body};
-  const review = isReview(d);
+  const review = !d.lockRev && isReview(d);
   if (d.category === "게임 › 후기") d.rating = gameScore(d,d.body);
   article.classList.toggle("reviewPost", review);
   document.title = d.title + " · " + s.name;
@@ -2755,7 +2760,7 @@ function renderEdits(changed, assets) {
     prose.before(spoiler);
     spoiler.append(prose);
   }
-  $(".text",prose).innerHTML = renderBody(d);
+  $(".text",prose).innerHTML = d.lockRev ? "" : renderBody(d);
   for (const img of all("img", article)) {
     const path = img.getAttribute("src");
     if (assets[path]) img.src = src(path);
@@ -2786,6 +2791,24 @@ async function init() {
   cats = uniq([...split(s.categories), ...posts.map((x) => x.category)]);
   tags = uniq([...split(s.tags), ...posts.flatMap((x) => split(x.meta.tags))]);
   current = posts.find((p) => p.path === document.body.dataset.path);
+  if (document.body.dataset.path === "record/index.html") {
+    const id = location.pathname === "/record/"
+      ? new URLSearchParams(location.search).get("id")
+      : location.pathname.match(/^\/record\/([a-f0-9-]{36})\/?$/)?.[1];
+    current = id && posts.find(p => p.meta.id_archive === id);
+    if (!current) {
+      document.title = "글을 찾을 수 없어요";
+      $(".shelves article").innerHTML = '<h1>글을 찾을 수 없어요</h1><p>주소를 확인하거나 잠시 후 다시 열어 주세요.</p><a href="/">홈으로 돌아가기</a>';
+      return;
+    }
+    if (!changed.has(current.path) && location.pathname === "/record/") {
+      location.replace(current.url + location.hash);
+      return;
+    }
+    changed.add(current.path);
+    document.body.dataset.path = current.path;
+    $('link[rel="canonical"]').href = current.url;
+  }
   renderEdits(changed, assets);
   theme(s);
   if ($("#recordList")) {

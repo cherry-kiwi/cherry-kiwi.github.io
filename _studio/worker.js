@@ -190,6 +190,10 @@ export function changes(c, d, onPublicEdit) {
     );
     const path = d.path || "_posts/" + kst() + "-" + d.id + ".md";
     check(postPath.test(path) && (!d.restore || !before));
+    if (before && !d.restore) {
+      check(!!before.meta.lockRev === !!d.locked, "원본의 보호 설정을 유지해 주세요.");
+      if (before.meta.lockRev) check(before.meta.id_archive === d.id, "보호글 정보가 달라졌어요.");
+    }
     const m = {
       ...before?.meta,
       layout: "post",
@@ -270,11 +274,12 @@ export function changes(c, d, onPublicEdit) {
         lockRev: d.lockRev,
       };
       add(path, "---\n" + YAML.stringify(publicMeta) + "---\n");
+      if (!d.restore) onPublicEdit?.({path, meta: publicMeta, body:""});
       return { additions, deletions };
     }
     add(path, "---\n" + YAML.stringify(m, { lineWidth: 0 }) + "---\n" + d.body);
-    if (before && !before.meta.lockRev && !m.lockRev && !d.restore)
-      onPublicEdit?.({path, url: before.url, meta: m, category: m.categories[0],
+    if (!m.lockRev && !d.restore)
+      onPublicEdit?.({path, url: m.permalink, meta: m, category: m.categories[0],
         date: m.date.slice(0, 10), body: d.body});
   }
   for (const [path, contents] of Object.entries(d.files || {})) {
@@ -612,7 +617,8 @@ async function handle(request, e, headers) {
   if (locking) d.lockRev = crypto.randomUUID();
   let edit;
   const fileChanges = changes(catalog, d, post => {
-    if (catalog.liveVersion && d.instant === true && !locking) edit = post;
+    if (d.instant === true && (catalog.liveVersion >= 2 ||
+        (catalog.liveVersion === 1 && d.path && !locking))) edit = post;
   });
   if (locking) await storeLocked(db, e.DB, d, previous, d.lockRev, e.DEFAULT_LOCK_KEY);
   const result = await gh("graphql", {
@@ -637,12 +643,13 @@ async function handle(request, e, headers) {
   if (edit) {
     try {
       const images = {};
-      const folder = "/assets/images/posts/";
-      for (const [path, revision] of Object.entries(prior.assets || {}))
-        if (path.startsWith(folder) && path.split("/")[5] === edit.meta.id_archive)
-          images[path] = revision;
-      for (const file of fileChanges.additions)
-        if (imagePath.test(file.path)) images["/" + file.path] = sha;
+      if (!locking) {
+        for (const [path, revision] of Object.entries(prior.assets || {}))
+          if (path.startsWith("/assets/images/posts/") && path.split("/")[5] === edit.meta.id_archive)
+            images[path] = revision;
+        for (const file of fileChanges.additions)
+          if (imagePath.test(file.path)) images["/" + file.path] = sha;
+      }
       await writeEdit(e, base, sha, edit, images);
       instant = true;
     } catch (error) {

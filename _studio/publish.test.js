@@ -30,7 +30,7 @@ try {
         catalog.head = "b".repeat(40);
         return route.fulfill({status:409, json:{error:"다른 변경이 있습니다."}});
       }
-      return route.fulfill({ json: {sha} });
+      return route.fulfill({ json: {sha,instant:!saved.path && saved.instant} });
     }
     if (url.pathname === "/sync/drafts/list") return route.fulfill({json:{items:[oldDraft]}});
     if (url.pathname === "/sync/drafts/prepare") {
@@ -124,6 +124,25 @@ try {
   assert.equal(saved.head, "b".repeat(40));
   assert.equal(removed.length, 1);
   assert.equal(prepared.length, 1);
+  for (const locked of [false,true]) {
+    await p.goto("/admin/?compose="+Number(locked)+"#new");
+    await p.locator('[data-act="start:내생각"]').click();
+    await p.locator('[data-key="title"]').fill("새 글");
+    await p.locator("#rich").fill("작성 중인 본문");
+    await p.locator('[data-act="publish"]').click();
+    if (locked) {
+      await p.check("#protectedMode");
+      await p.fill("#lockPass","example-test");
+      await p.fill("#lockCheck","example-test");
+    }
+    await p.locator('[data-act="confirm"]').click();
+    await p.waitForSelector('dialog #fresh:not([hidden])');
+    assert.equal(await p.locator("#fresh").getAttribute("href"),"/record/?id="+saved.id);
+    assert.equal(saved.instant,true);
+    assert.equal(!!saved.locked,locked);
+    assert.equal(!!saved.proof,locked);
+    assert.equal(await p.locator("dialog h2").innerText(),"발행 완료");
+  }
   assert.deepEqual(errors, []);
   console.log("Cover drop, unchanged body, category save and catalog refresh passed");
 } finally {
